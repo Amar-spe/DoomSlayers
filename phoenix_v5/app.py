@@ -144,15 +144,15 @@ def state(req: Request, run: str):
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
         report = None
+        proposal = one(db, "SELECT proposal FROM api_runs WHERE run=?", run)
+        decision = json.loads(proposal["proposal"]) if proposal and proposal["proposal"] else {}
         if row["status"] in FINAL:
-            proposal = one(db, "SELECT proposal FROM api_runs WHERE run=?", run)
-            decision = json.loads(proposal["proposal"]) if proposal and proposal["proposal"] else {}
             events = [dict(event) for event in db.exec_driver_sql(
                 "SELECT seq,kind,hash FROM events WHERE run=? ORDER BY seq", (run,)).mappings()]
             report = dict(auditValid=audit_valid(db, run), timeline=events,
                           proposedAction=decision.get("command", {}).get("name"),
                           synthetic=True, currency="INR")
-        return dict(runId=run, report=report, reveal=row["scenario"] if row["status"] in FINAL else None,
+        return dict(runId=run, proposal=decision.get("command", {}).get("name"), report=report, reveal=row["scenario"] if row["status"] in FINAL else None,
                     tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
                     payments=payments.summary(db, run), impact=impact.metrics(db, row, orders, engine.store.services(user.room)),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))

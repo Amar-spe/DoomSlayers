@@ -15,6 +15,7 @@ async function init() {
   }
   if(user.providers?.gemini) el('planner').add(new Option('Gemini · paid','LLM'))
   if(user.providers?.olostep) el('proof').add(new Option('Require Olostep · paid','LIVE'))
+  el('providers').textContent='Gemini planner · '+(user.providers?.gemini?'selectable':'unavailable in this session')+'  /  Olostep · '+(user.providers?.olostep?'selectable':'unavailable in this session')
   await refresh()
 }
 let timer
@@ -41,6 +42,14 @@ function render(data) {
     el('download').href='/v5/receipt/'+data.runId
   }
   const m=data.impact
+  el('story').textContent=({
+    RESOLVED:'The original tickets and three new bookings passed verification.',
+    PARTIAL:'Verification is incomplete. Review the evidence before closing.',
+    ESCALATED:'Human review required. Do not replay payment.',
+    WATCHING:'Checking whether the problem comes back.',
+    VERIFYING:'Checking original tickets and three new bookings.'
+  })[data.status] || (data.ghosts?'Paid bookings missed their deadline. Investigating delivery.':'Following each booking from payment to ticket delivery.')
+  el('decision').textContent=data.proposal?'Planner proposal · '+data.proposal+'  /  Repairs recorded · '+m.repairs:'Waiting for measured evidence'
   const money=n=>'₹'+n.toLocaleString('en-IN')
   const cards=[
     ['CUSTOMERS AFFECTED',m.affected,'At the delivery deadline'],

@@ -64,12 +64,17 @@ def test_witness(lab, monkeypatch, mismatch):
     monkeypatch.setenv("PHOENIX_PROOF_ORIGIN", "https://proof.example.org")
     monkeypatch.setenv("V5_SECOND_COUNTRY", "IN")
     lab.post("/api/session", json={"credential":"fixture"})
+    monkeypatch.setenv("GEMINI_API_KEY", "mock-value")
     urls = []
+    plans = []
     real = httpx.AsyncClient.send
 
     async def fake(client, request, **kwargs):
         if request.url.host == "proof.example.org":
             return await real(client, request, **kwargs)
+        if request.url.host == "generativelanguage.googleapis.com":
+            plans.append(request.url.host)
+            return httpx.Response(200, request=request, json={"candidates":[{"content":{"parts":[{"text":"unblockQueue"}]}}]})
         assert request.url.host == "api.olostep.com"
         payload = json.loads(request.content)
         urls.append(payload["url_to_scrape"])
@@ -84,10 +89,11 @@ def test_witness(lab, monkeypatch, mismatch):
             "result": {"markdown_content": text, "screenshot_hosted_url":"https://cdn.olostep.com/sample"}})
 
     monkeypatch.setattr(httpx.AsyncClient, "send", fake)
-    run = launch(lab, externalMode="LIVE")
+    run = launch(lab, externalMode="LIVE", plannerMode="LLM")
     advance(lab, 30)
     result = lab.get("/v5/state/"+run).json()
     assert result["status"] == ("PARTIAL" if mismatch else "RESOLVED")
+    assert len(plans) == 1 and result["proposal"] == "unblockQueue"
     assert len(urls)==(3 if mismatch else 4)
     assert result["evidence"][0]["ticket"]=="Processing"
     assert result["evidence"][1]["ticket"]=="Available"

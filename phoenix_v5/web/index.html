@@ -7,6 +7,7 @@
 <p class="tag">CUSTOMER RECOVERY LAB &nbsp; / &nbsp; SYNTHETIC DEMO</p>
 <h1>Payment accepted.<br><em>Where’s my ticket?</em></h1>
 <p>Follow four concert bookings from payment to delivery. Each synthetic ticket costs ₹5,000.</p>
+<article><small>HOW TO RUN THE DEMO</small><p>Start with the blocked queue. Watch four paid bookings miss their deadline. Try a duplicate charge, then check whether the same customers receive their tickets. Compare the result with heartbeat monitoring below.</p><span id="providers"></span></article>
 <form id="challenge">
 <select id="scenario" aria-label="Challenge">
 <option value="queueBlocked">Blocked ticket queue</option>
@@ -19,7 +20,7 @@
 <button>Start ticket incident →</button></form>
 <p id="notice" role="status"></p>
 <section id="run" hidden>
-<p id="reveal"></p><div id="metrics" class="grid"></div>
+<article><small>WHAT IS HAPPENING</small><b id="story"></b><span id="decision"></span></article><p id="reveal"></p><div id="metrics" class="grid"></div>
 <article id="progress" aria-live="polite"></article>
 <div class="heading"><h2>Customer ledger</h2><span id="phase"></span></div>
 <div id="orders" class="grid"></div>
