@@ -2,6 +2,8 @@
 import asyncio
 from dataclasses import dataclass, field
 import json
+import os
+from pathlib import Path
 import re
 from secrets import token_urlsafe
 from time import monotonic
@@ -47,7 +49,14 @@ class ProofClient:
         self.origin = origin
         self.client = client
 
-    async def observe(self, proof, *, presenter, reserved, key):
+    async def observe(self, proof, *, presenter, reserved, key=None):
+        if presenter is True and reserved is True and key is None:
+            key = os.getenv("OLOSTEP_API_KEY")
+            path = Path(__file__).resolve().parents[1] / ".env.olostep"
+            if not key and path.is_file():
+                name, _, value = path.read_text(encoding="utf-8").strip().partition("=")
+                if name == "OLOSTEP_API_KEY":
+                    key = value.strip()
         if presenter is not True or reserved is not True or not key:
             raise PermissionError("Live access disabled")
         proof.render(proof.token)

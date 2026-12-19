@@ -12,6 +12,7 @@ document.documentElement.dataset.theme =
 
 function Console() {
   const [selected, select] = useState('')
+  const [entering, setEntering] = useState(false)
   const [user, setUser] = useState(null)
   const [snapshot, setSnapshot] = useState({})
   const [status, setStatus] = useState('Connecting')
@@ -83,12 +84,12 @@ function Console() {
     setFeedback('')
     try {
       if (mode === 'session' || mode === 'guest') {
-        setUser(
-          await api(
+        const session = await api(
             'session',
             mode === 'session' && credential ? { credential } : {},
-          ),
-        )
+          )
+        setEntering(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        setUser(session)
       } else if (mode === 'logout') {
         await api('logout', {})
         select('')
@@ -130,6 +131,8 @@ function Console() {
 
   if (!user) return <Login {...{ feedback, status, busy, submit }} />
   return (
+    <>
+    <div className={entering ? "console-arriving" : undefined}>
     <Dashboard
       {...{ user, services, state, status, feedback, busy, submit, buttons }}
       choose={(id) => {
@@ -137,6 +140,12 @@ function Console() {
         setRefresh((n) => n + 1)
       }}
     />
+    </div>
+    {entering && <div className="leaving-login" inert={true} aria-hidden="true"
+      onAnimationEnd={event=>{if(event.target===event.currentTarget)setEntering(false)}}>
+      <Login feedback="" status="Connected" busy={true} submit={event=>event.preventDefault()}/>
+    </div>}
+    </>
   )
 }
 createRoot(document.getElementById('root')).render(<Console />)
