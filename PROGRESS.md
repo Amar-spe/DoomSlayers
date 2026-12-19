@@ -8,3 +8,9 @@ Planner, Policy and Execution protocols are in backend/contracts/ports.py. Revie
 
 ## Fixture planner
 LangGraph proposes one diagnostic, wait, escalation or evidence-backed queue unblock. No execution. LLM requests use labelled fallback until the provider is connected.
+
+## Gemini planner
+The engine must reserve a model call before each LLM step and pass updated counters.
+Set GEMINI_API_KEY and GEMINI_MODEL only in the backend runtime. Missing configuration,
+timeouts or rejected responses use labelled fixture decisions. The client constructor
+was checked offline. Provider tests use a mock and do not establish live access.

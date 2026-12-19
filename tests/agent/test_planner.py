@@ -74,3 +74,58 @@ def test_stale_or_unavailable_evidence_never_triggers_repair():
     assert asyncio.run(plan(inp)).command.name == "inspectHealth"
     inp.observations[0].observed_revision = 1
     assert asyncio.run(plan(inp)).command.name == "inspectQueue"
+
+
+def test_model_decision_and_invalid_output_fallback(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from backend.agent import provider
+
+    inp = observed()
+    inp.planner_mode = "LLM"
+    inp.budgets.model_calls_used = 1
+    monkeypatch.setenv("GEMINI_MODEL", "unit-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-value")
+    response = dict(stepId="generated", runId="r", serviceId="shop",
+                    expectedRevision=2, expectedControlEpoch=1, hypotheses=[],
+                    evidenceIds=["q"], command={"name": "wait", "ticks": 1},
+                    reason="Check the next heartbeat")
+    import json
+    mock = AsyncMock(return_value=SimpleNamespace(text=json.dumps(response)))
+    monkeypatch.setattr(provider, "client", lambda *_: SimpleNamespace(ainvoke=mock))
+    assert asyncio.run(plan(inp)).step_id == "generated"
+    mock.assert_awaited_once()
+    assert "fake-test-value" not in str(mock.await_args)
+    for raw in [
+        json.dumps(response | {"evidenceIds": ["invented"]}),
+        json.dumps(response | {"expectedRevision": 1}),
+        json.dumps(response | {"command": {"name": "inspectHealth",
+                                          "target": {"serviceId": "shop", "componentId": "fake"}}}),
+        '{"stepId":"first","stepId":"second"}',
+        "not JSON",
+    ]:
+        mock.reset_mock()
+        mock.return_value = SimpleNamespace(text=raw)
+        result = asyncio.run(plan(inp))
+        assert result.reason.startswith("FIXTURE fallback")
+        mock.assert_awaited_once()
+
+
+def test_timeout_no_retries(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from backend.agent import provider
+
+    inp = request()
+    inp.planner_mode = "LLM"
+    monkeypatch.setenv("GEMINI_MODEL", "unit-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-value")
+    mock = AsyncMock(side_effect=TimeoutError("sensitive upstream detail"))
+    monkeypatch.setattr(provider, "client", lambda *_: SimpleNamespace(ainvoke=mock))
+    asyncio.run(plan(inp))
+    mock.assert_not_awaited()
+    inp.budgets.model_calls_used = 1
+    result = asyncio.run(plan(inp))
+    mock.assert_awaited_once()
+    assert result.reason.startswith("FIXTURE fallback")
+    assert "sensitive" not in result.reason
