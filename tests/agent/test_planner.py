@@ -129,3 +129,70 @@ def test_timeout_no_retries(monkeypatch):
     mock.assert_awaited_once()
     assert result.reason.startswith("FIXTURE fallback")
     assert "sensitive" not in result.reason
+
+
+def policy_case():
+    from backend.contracts.runtime import PolicyContext
+
+    inp = observed()
+    d = asyncio.run(plan(inp))
+    c = PolicyContext(run_id="r", service_id="shop", revision=2, control_mode="NORMAL",
+                      control_epoch=1, observations=inp.observations, budgets=inp.budgets,
+                      current_targets=[d.command.target], workflow_id="checkout",
+                      component_kinds={"worker": "worker"}, tick=4, scope_version=1,
+                      now="2026-12-19T09:00:00Z",
+                      capabilities=[dict(commandName="unblockQueue", componentKind="worker",
+                                         supportedWorkflowIds=["checkout"], risk="LOW",
+                                         requiredEvidenceKinds=["health", "queue"],
+                                         preconditionCode="QUEUE_BLOCKED")])
+    return d, c
+
+
+@pytest.mark.parametrize("field,value", [
+    ("control_mode", "SAFE"), ("control_mode", "STOP"), ("revision", 3),
+    ("control_epoch", 2), ("tick", 5), ("scope_version", 2),
+    ("current_targets", []), ("component_kinds", {}), ("workflow_id", "foreign"),
+])
+def test_policy_fails_closed(field, value):
+    from backend.policy import authorize
+
+    d, c = policy_case()
+    assert authorize(d, c).allowed
+    setattr(c, field, value)
+    assert not authorize(d, c).allowed
+
+
+def test_policy_conflicts_and_missing_evidence():
+    from backend.policy import authorize
+
+    d, c = policy_case()
+    c.observations.append(c.observations[0].model_copy(
+        update={"evidence_id": "conflict", "facts": {"blocked": False}}))
+    assert not authorize(d, c).allowed
+    c.observations.pop()
+    d.evidence_ids.remove("q")
+    assert not authorize(d, c).allowed
+
+
+def test_restricted_approval_binding():
+    from backend.contracts.runtime import Approval
+    from backend.policy import action_fingerprint, authorize
+
+    d, c = policy_case()
+    c.capabilities[0].risk = "RESTRICTED"
+    result = authorize(d, c)
+    assert result.requires_approval and not result.allowed
+    c.approval = Approval(approval_id="a", run_id="r", service_id="shop",
+                          action_fingerprint=action_fingerprint(d), expected_revision=2,
+                          expected_control_epoch=1, expires_at="2026-12-19T09:01:00Z",
+                          status="APPROVED")
+    assert authorize(d, c).allowed
+    for status in ["DENIED", "CONSUMED", "EXPIRED", "PENDING"]:
+        c.approval.status = status
+        assert not authorize(d, c).allowed
+    c.approval.status = "APPROVED"
+    c.now = c.approval.expires_at
+    assert not authorize(d, c).allowed
+    c.now = "2026-12-19T09:00:00Z"
+    c.approval.action_fingerprint = "different"
+    assert not authorize(d, c).allowed

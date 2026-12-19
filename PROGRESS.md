@@ -14,3 +14,10 @@ The engine must reserve a model call before each LLM step and pass updated count
 Set GEMINI_API_KEY and GEMINI_MODEL only in the backend runtime. Missing configuration,
 timeouts or rejected responses use labelled fixture decisions. The client constructor
 was checked offline. Provider tests use a mock and do not establish live access.
+
+## Policy integration
+Use backend.policy.authorize with trusted workflowId, componentKinds, scopeVersion,
+tick and externalMode in PolicyContext. Current templates use QUEUE_BLOCKED,
+WORKER_STALLED and STALE_PROJECTION. Unknown repair prerequisites fail closed.
+The engine must recheck state and consume approval atomically using action_fingerprint.
+This pure decision cannot consume approvals or execute repairs.

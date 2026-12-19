@@ -245,3 +245,10 @@ class PolicyContext(Contract):
     current_targets: list[Target] = Field(max_length=128)
     approval: Approval | None = None
     now: Utc
+
+    # Supplied only by the engine from the active registry and durable state.
+    workflow_id: Id | None = None
+    component_kinds: dict[Id, Id] = Field(default_factory=dict, max_length=64)
+    scope_version: Counter | None = None
+    tick: Counter | None = None
+    external_mode: ExternalMode = "OFF"
