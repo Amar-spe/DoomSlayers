@@ -1,4 +1,4 @@
-﻿import PhoenixField from './PhoenixField'
+import PhoenixField from './PhoenixField'
 import React, { useState } from 'react'
 import {
   Sun,
@@ -56,11 +56,11 @@ export function Theme() {
   )
 }
 
-export function Login({ busy, feedback, status, submit }) {
+export function Login({ busy, feedback, status, submit, departing = false }) {
   const [show, reveal] = useState(false)
   return (
     <main className="login">
-      <PhoenixField />
+      <PhoenixField departing={departing} />
       <header>
         <strong>
           <Mark /> PHOENIX AI

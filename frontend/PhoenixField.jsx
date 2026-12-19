@@ -1,4 +1,4 @@
-﻿import React, {useEffect, useRef} from 'react'
+import React, {useEffect, useRef} from 'react'
 
 // Coordinates in the illustration's 500 x 480 design space. Cubic feather
 // spines carry rows of copper particles, tapering toward each outer tip.
@@ -35,8 +35,12 @@ function plumage() {
   return points
 }
 
-export default function PhoenixField(){
+export default function PhoenixField({departing = false}){
   const ref=useRef(null)
+  const departure=useRef(null)
+  useEffect(()=>{
+    departure.current=departing ? performance.now() : null
+  },[departing])
   useEffect(()=>{
     const canvas=ref.current,ctx=canvas.getContext('2d')
     if(!ctx)return
@@ -93,11 +97,19 @@ export default function PhoenixField(){
         ['#f29b50','#b45129','#ffbe76','#d57132','#ffdeaa']
       const beat=reduced.matches?0:Math.sin(now/1400)
       ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale)
+      const elapsed = departure.current === null ? 0 : Math.max(0, now - departure.current)
       for(const p of feathers){
         const x=p.x-250,y=p.y-235+beat*4*p.wing
         const dist=Math.hypot(cx+x*scale-cursor.x,cy+y*scale-cursor.y)
         const lift=reduced.matches?0:Math.max(0,1-dist/110)**2*24
-        ctx.fillStyle=colors[p.tone];ctx.fillRect(x+lift*.2,y-lift,p.r*1.6,p.r*1.6)
+        const release = Math.min(1, Math.max(0,(elapsed - p.wing*155 - p.tone*15)/650))
+        const drift = release*release
+        const curl = release * Math.sin(p.x*.11+p.y*.07+release*6)
+        const emberX = x*(1+drift*.58)+curl*27
+        const emberY = y-lift-drift*(135+p.wing*86+p.tone*10)
+        ctx.globalAlpha = 1-release
+        ctx.fillStyle = release>.12 && release<.36 ? colors[4] : colors[p.tone]
+        ctx.fillRect(emberX+lift*.2,emberY,p.r*(1.6+release),p.r*(1.6+drift*2))
       }
       ctx.restore()
     }

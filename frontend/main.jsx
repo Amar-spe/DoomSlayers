@@ -118,6 +118,12 @@ function Console() {
       setRefresh((n) => n + 1)
     }
   }
+  useEffect(() => {
+    if (!entering) return
+    const finish = window.setTimeout(() => setEntering(false), 1250)
+    return () => window.clearTimeout(finish)
+  }, [entering])
+
   const buttons = (modes) =>
     modes.map((m) => (
       <button
@@ -129,23 +135,18 @@ function Console() {
       </button>
     ))
 
-  if (!user) return <Login {...{ feedback, status, busy, submit }} />
-  return (
-    <>
-    <div className={entering ? "console-arriving" : undefined}>
-    <Dashboard
-      {...{ user, services, state, status, feedback, busy, submit, buttons }}
-      choose={(id) => {
-        select(id)
-        setRefresh((n) => n + 1)
-      }}
-    />
-    </div>
-    {entering && <div className="leaving-login" inert={true} aria-hidden="true"
-      onAnimationEnd={event=>{if(event.target===event.currentTarget)setEntering(false)}}>
-      <Login feedback="" status="Connected" busy={true} submit={event=>event.preventDefault()}/>
+  return <>
+    {user && <div className={entering ? "console-arriving" : undefined} inert={entering}>
+      <Dashboard {...{ user, services, state, status, feedback, busy, submit, buttons }}
+        choose={id=>{select(id);setRefresh(n=>n+1)}}/>
     </div>}
-    </>
-  )
+    {(!user || entering) && <div key="login" className={entering ? "leaving-login" : undefined}
+      inert={entering} aria-hidden={entering || undefined}
+      onAnimationEnd={event=>{
+        if(event.target===event.currentTarget && event.animationName==="lift-screen") setEntering(false)
+      }}>
+      <Login {...{feedback,status,submit}} busy={busy || entering} departing={entering}/>
+    </div>}
+  </>
 }
 createRoot(document.getElementById('root')).render(<Console />)
