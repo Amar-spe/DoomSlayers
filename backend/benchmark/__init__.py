@@ -35,6 +35,9 @@ async def measured_plan(inp):
 
 
 def _isolated_policy(d, context):
+    if d.command.name == "escalate":
+        return PolicyVerdict(allowed=True, requires_approval=False, risk="LOW",
+                             code="ALLOW", reason="Isolated escalation")
     rule = next(r for r in context.capabilities if r.command_name == d.command.name)
     allowed = (rule.risk == "LOW" or context.approval is not None) and context.control_mode == "NORMAL"
     return PolicyVerdict(allowed=allowed, requires_approval=not allowed, risk=rule.risk,
@@ -43,56 +46,62 @@ def _isolated_policy(d, context):
 
 async def _trial(path, run, baseline):
     store = Store(path)
-    detected = None
-    attempts = 0
-    for _ in range(30):
-        tick = advance(store, "trial", run)
-        row = store.read("trial", run)
-        if row["status"] in {"VERIFYING", "WATCHING"}:
-            status = progress(store, "trial", run)
-            if status in {"RESOLVED", "PARTIAL", "ESCALATED"}:
+    try:
+        detected = None
+        attempts = 0
+        for _ in range(30):
+            tick = advance(store, "trial", run)
+            row = store.read("trial", run)
+            if row["status"] in {"VERIFYING", "WATCHING"}:
+                status = progress(store, "trial", run)
+                if status in {"RESOLVED", "PARTIAL", "ESCALATED"}:
+                    break
+                if status != "DETECTED":
+                    continue
+            if baseline:
+                with store.engine.connect() as db:
+                    failed = db.exec_driver_sql(
+                        "SELECT id FROM components WHERE run=? AND heartbeat<?", (run, tick)).scalar()
+                if not failed:
+                    continue
+                with store.write() as db:
+                    db.exec_driver_sql("UPDATE runs SET status='DETECTED' WHERE id=?", (run,))
+            elif row["status"] != "DETECTED":
+                continue
+            if detected is None:
+                detected = tick
+            if tick >= 30 or attempts >= 2:
                 break
-            if status != "DETECTED":
-                continue
-        if baseline:
-            with store.engine.connect() as db:
-                failed = db.exec_driver_sql(
-                    "SELECT id FROM components WHERE run=? AND heartbeat<?", (run, tick)).scalar()
-            if not failed:
-                continue
-            with store.write() as db:
-                db.exec_driver_sql("UPDATE runs SET status='DETECTED' WHERE id=?", (run,))
-        elif row["status"] != "DETECTED":
-            continue
-        if detected is None:
-            detected = tick
-        if tick >= 30 or attempts >= 2:
-            break
-        decision = await propose(store, "trial", run, measured_plan)
-        if baseline and (decision.command.name != "resumeWorker"
-                         or decision.command.target.component_id != failed):
-            break
-        attempts += int(decision.command.name != "escalate")
-        if execute(store, "trial", run, decision, _isolated_policy) != "VERIFYING":
-            break
-    result = verify(store, "trial", run)
-    passed = result.status == "PASS"
-    return dict(detectedTick=detected, recoveryTicks=tick-detected if passed else None,
-                verified=passed, duplicates=result.duplicate_count, attempts=attempts,
-                unresolved=len(result.remaining_operation_ids), ticks=tick,
-                outcome="VERIFIED" if passed else "NOT_DETECTED" if detected is None else "UNRESOLVED")
+            decision = await propose(store, "trial", run, measured_plan)
+            if baseline and (decision.command.name != "resumeWorker"
+                             or decision.command.target.component_id != failed):
+                break
+            attempts += int(decision.command.name != "escalate")
+            if execute(store, "trial", run, decision, _isolated_policy) != "VERIFYING":
+                break
+        result = verify(store, "trial", run)
+        passed = result.status == "PASS"
+        return dict(detectedTick=detected, recoveryTicks=tick-detected if passed else None,
+                    verified=passed, duplicates=result.duplicate_count, attempts=attempts,
+                    unresolved=len(result.remaining_operation_ids), ticks=tick,
+                    outcome="VERIFIED" if passed else "NOT_DETECTED" if detected is None else "UNRESOLVED")
+    finally:
+        store.engine.dispose()
 
 
 async def compare(service, scenario, seed_value=0, *, directory=None):
     with TemporaryDirectory(dir=directory) as tmp:
         base = Path(tmp) / "initial.sqlite"
         store = Store(base)
-        item = next((s for s in store.services("trial") if s.service_id == service), None)
-        if not item:
-            raise ValueError("Unknown service")
-        run = store.start("trial", item, item.workflows[0].workflow_id)
-        seed(store, "trial", run)
-        inject(store, "trial", run, scenario, seed_value)
+        try:
+            item = next((s for s in store.services("trial") if s.service_id == service), None)
+            if not item:
+                raise ValueError("Unknown service")
+            run = store.start("trial", item, item.workflows[0].workflow_id)
+            seed(store, "trial", run)
+            inject(store, "trial", run, scenario, seed_value)
+        finally:
+            store.engine.dispose()
         report = {"mode": "OFFLINE", "serviceId": service, "strategy": "measured-fixture"}
         for name in ("baseline", "candidate"):
             path = Path(tmp) / f"{name}.sqlite"

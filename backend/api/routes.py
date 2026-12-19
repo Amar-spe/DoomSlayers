@@ -23,8 +23,10 @@ def store(req):
     return req.app.state.sessions
 
 
-def authenticate(req, credential, key):
-    store(req).count(req.client.host if req.client else "local", "auth", 5)
+def authenticate(req, credential, key, presenter_id=None):
+    host = req.client.host if req.client else "local"
+    scope = f"{host}|{presenter_id}" if presenter_id is not None else host
+    store(req).count(scope, "auth", 5)
     expected = os.getenv(key)
     if not expected or not credential or not compare_digest(
             credential.get_secret_value().encode(), expected.encode()):
@@ -78,9 +80,9 @@ def google_login(req: Request, body: GoogleLogin, response: Response):
 
 @router.post("/session")
 async def login(req: Request, body: Login, response: Response):
-    presenter = bool(body.model_fields_set)
+    presenter = body.presenter_id is not None or body.credential is not None
     if presenter:
-        authenticate(req, body.credential, "PRESENTER_SECRET")
+        authenticate(req, body.credential, "PRESENTER_SECRET", body.presenter_id)
         if not compare_digest((body.presenter_id or "").encode(), os.getenv("PRESENTER_ID", "presenter").encode()):
             raise HTTPException(403, "Access denied")
     else:

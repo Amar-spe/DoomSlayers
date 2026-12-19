@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 
@@ -45,10 +46,28 @@ def shutdown():
     labs.clear()
 
 
+@contextmanager
+def redis_guard():
+    from redis.exceptions import RedisError
+
+    try:
+        yield
+    except RedisError:
+        raise HTTPException(503, "Redis unavailable") from None
+
+
+def limit_shop_read(req, room):
+    host = req.client.host if req.client else "local"
+    req.app.state.sessions.count(f"{room}:{host}", "shop_read", 120)
+
+
 def shop(room):
     lab = next((l for l in list(labs.values()) if l.room == room), None)
-    if not lab or lab.stop.is_set() or not lab.r.exists(lab.key + "open"):
+    if not lab or lab.stop.is_set():
         raise HTTPException(404, "Concert closed")
+    with redis_guard():
+        if not lab.r.exists(lab.key + "open"):
+            raise HTTPException(404, "Concert closed")
     return lab
 
 
@@ -112,7 +131,13 @@ def start(req: Request, body: Options):
     caps = capabilities(user.presenter)
     if (body.ai and not caps["gemini"]) or (body.external and not caps["olostep"]):
         raise HTTPException(403, "Live provider unavailable")
-    port = int(os.getenv("PHOENIX_LOCAL_PORT", "8000"))
+    try:
+        port = int(os.getenv("PHOENIX_LOCAL_PORT", "8000"))
+        limit = int(os.getenv("PHOENIX_CONCERT_LIMIT", "3"))
+    except ValueError:
+        raise HTTPException(503, "Invalid server configuration") from None
+    if limit <= 1 and not user.presenter:
+        raise HTTPException(403, "Presenter session required for single-sandbox mode")
     origin = "http://127.0.0.1:" + str(port)
     configured = os.getenv("PUBLIC_ORIGIN", "")
     if configured.startswith("https://") or re.fullmatch(
@@ -134,7 +159,7 @@ def start(req: Request, body: Options):
                     labs.pop(key).close()
             if user.room in labs:
                 raise HTTPException(409, "Close your existing concert first")
-            if len(labs) >= int(os.getenv("PHOENIX_CONCERT_LIMIT","3")):
+            if len(labs) >= limit:
                 raise HTTPException(429, "Close an existing sandbox first")
             lab = Lab(origin, body.ai, body.external)
         except RedisError:
@@ -167,7 +192,7 @@ def inject(req: Request, fault: str):
 @router.get("/v6/state")
 def state(req: Request):
     lab = own(req)
-    with lab.lock:
+    with redis_guard(), lab.lock:
         orders = [
             {
                 "reference": r["id"][:8],
@@ -212,8 +237,9 @@ def qr(req: Request):
 
 
 @router.get("/v6/shop/{room}")
-def concert(room: str):
+def concert(room: str, req: Request):
     shop(room)
+    limit_shop_read(req, room)
     return FileResponse(ROOT / "shop.html", headers={"Referrer-Policy": "no-referrer"})
 
 
@@ -223,26 +249,29 @@ def buy(room: str, body: Checkout, req: Request):
     host = req.client.host if req.client else "local"
     req.app.state.sessions.count(f"{room}:{host}", "checkout", 60)
     try:
-        added = lab.checkout(body.ref)
+        with redis_guard():
+            added = lab.checkout(body.ref)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
     return {"added": added}
 
 
 @router.get("/v6/shop/{room}/{ref}")
-async def booking(room: str, ref: str):
+async def booking(room: str, ref: str, req: Request):
     lab = shop(room)
+    limit_shop_read(req, room)
     if not re.fullmatch("[a-f0-9]{32}", ref):
         raise HTTPException(404)
-    if lab.r.exists(lab.key + "apiError"):
-        return JSONResponse(
-            {"payment": "Paid", "ticket": "Service unavailable"}, status_code=503
-        )
-    if lab.r.exists(lab.key + "delay"):
-        await asyncio.sleep(2.3)
-    page = proof(lab, ref)
-    return {
-        "payment": page.payment,
-        "ticket": "Available" if lab.cached(ref) else "Processing",
-        "hide": bool(lab.r.exists(lab.key + "hide")),
-    }
+    with redis_guard():
+        if lab.r.exists(lab.key + "apiError"):
+            return JSONResponse(
+                {"payment": "Paid", "ticket": "Service unavailable"}, status_code=503
+            )
+        if lab.r.exists(lab.key + "delay"):
+            await asyncio.sleep(2.3)
+        page = proof(lab, ref)
+        return {
+            "payment": page.payment,
+            "ticket": "Available" if lab.cached(ref) else "Processing",
+            "hide": bool(lab.r.exists(lab.key + "hide")),
+        }

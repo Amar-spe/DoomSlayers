@@ -198,6 +198,8 @@ class Lab(Concert):
 
     def facts(self, ref, visible, slow, api_error=False):
         row = self.order(ref)
+        if not row:
+            raise ValueError("Unknown booking reference")
         return {
             "paymentConfirmed": bool(
                 row["paid"] and self.r.get(self.key + "payment:" + ref)
