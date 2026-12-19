@@ -31,6 +31,16 @@ async function refresh() {
 }
 function render(data) {
   el('run').hidden=false
+  const m=data.impact
+  const money=n=>'₹'+n.toLocaleString('en-IN')
+  const cards=[
+    ['CUSTOMERS AFFECTED',m.affected,'At the delivery deadline'],
+    ['VALUE AT RISK',money(m.atRisk),m.oldest?'Oldest booking · '+m.oldest+' ticks':'No overdue payments'],
+    ['TICKETS RESTORED',m.restored+' / '+m.affected,money(m.restoredValue)+' in fulfilled orders'],
+    ['VERIFIED RECOVERY',m.recoveryTicks===null?'—':m.recoveryTicks+' ticks',m.verification]
+  ]
+  el('metrics').innerHTML=cards.map(([label,value,note])=>`<article><small>${label}</small><b>${value}</b>${note}</article>`).join('')
+  el('progress').textContent=[m.planner==='LLM'?'Gemini':'Offline planner',m.repairs+' repairs',m.fresh+'/3 fresh journeys',m.watch+'/2 watch ticks','External: '+m.external.replaceAll('_',' ')].join('   ·   ')
   const p=data.payments
   el('charges').textContent=p.charges+' payments · ₹'+p.amount.toLocaleString('en-IN')
   el('blocked').textContent=p.prevented+' duplicate attempts blocked'

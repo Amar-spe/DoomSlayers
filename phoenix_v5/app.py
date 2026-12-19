@@ -17,7 +17,7 @@ from backend.verification import check
 from backend.db import flow
 from backend.engine.live import permitted
 from typing import Literal
-from . import payments, witness
+from . import impact, payments, witness
 
 ROOT = Path(__file__).parent
 v4 = production_app()
@@ -33,6 +33,7 @@ async def lifespan(app):
             db.exec_driver_sql("""CREATE TABLE IF NOT EXISTS lab(
                 run TEXT PRIMARY KEY REFERENCES runs(id), scenario TEXT, price INTEGER)""")
         payments.install(bridge.store)
+        impact.install(bridge.store)
         witness.install(bridge)
         yield
 
@@ -90,7 +91,7 @@ def ledger(db, row):
     result = []
     workflow = flow(row)
     for op in db.exec_driver_sql("""SELECT o.*,p.body FROM operations o LEFT JOIN projections p
-            ON p.op=o.id WHERE o.run=? AND cohort='original' ORDER BY o.rowid""",
+            ON p.op=o.id WHERE o.run=? AND cohort='original' AND o.request_key IN ('seed.0','seed.1','seed.2','seed.3') ORDER BY o.rowid""",
             (row["id"],)).mappings():
         paid = one(db, "SELECT tick FROM lab_payments WHERE op=?", op["id"])
         delivered = check(db, op, workflow).completed
@@ -111,7 +112,7 @@ def state(req: Request, run: str):
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
         return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
-                    payments=payments.summary(db, run),
+                    payments=payments.summary(db, run), impact=impact.metrics(db, row, orders, engine.store.services(user.room)),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))
 
 

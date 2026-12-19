@@ -110,3 +110,18 @@ def test_no_recharge_even_if_effect_is_missing(lab):
         assert not db.exec_driver_sql("SELECT 1 FROM effects WHERE stage='checkout'").first()
     lab.post("/api/session",json={})
     assert lab.post(url,json={"requestKey":"other"}).status_code==404
+
+
+def test_impact_excludes_fresh_charges(lab):
+    run = launch(lab)
+    url = "/v5/state/"+run
+    advance(lab, 8)
+    stats = lab.get(url).json()["impact"]
+    assert stats["affected"] == 4 and stats["atRisk"] == stats["initialValue"] == 20000
+    assert stats["oldest"] == 8 and stats["recoveryTicks"] is None
+    advance(lab, 22, 8)
+    data = lab.get(url).json()
+    stats = data["impact"]
+    assert stats["fresh"] == 3 and data["payments"]["charges"] == 4
+    assert stats["restoredValue"] == 20000 and stats["atRisk"] == 0
+    assert stats["restored"] == 4 and stats["recoveryTicks"] == data["tick"]-8

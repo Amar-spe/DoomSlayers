@@ -13,14 +13,14 @@ def install(store):
             PRIMARY KEY(run,request_key))""")
         db.exec_driver_sql("""INSERT OR IGNORE INTO lab_payments
             SELECT e.op,l.price,e.tick FROM effects e JOIN operations o ON o.id=e.op
-            JOIN lab l ON l.run=o.run WHERE e.stage='checkout' AND o.cohort='original'""")
+            JOIN lab l ON l.run=o.run WHERE e.stage='checkout' AND o.cohort='original' AND o.request_key IN ('seed.0','seed.1','seed.2','seed.3')""")
         db.exec_driver_sql("""CREATE TRIGGER IF NOT EXISTS lab_no_recharge BEFORE INSERT ON effects
             WHEN NEW.stage='checkout' AND EXISTS (SELECT 1 FROM lab_payments WHERE op=NEW.op)
             BEGIN SELECT RAISE(ABORT,'payment already captured'); END""")
         db.exec_driver_sql("""CREATE TRIGGER IF NOT EXISTS lab_payment AFTER INSERT ON effects
             WHEN NEW.stage='checkout' BEGIN
             INSERT INTO lab_payments SELECT NEW.op,l.price,NEW.tick FROM operations o
-            JOIN lab l ON l.run=o.run WHERE o.id=NEW.op AND o.cohort='original'; END""")
+            JOIN lab l ON l.run=o.run WHERE o.id=NEW.op AND o.cohort='original' AND o.request_key IN ('seed.0','seed.1','seed.2','seed.3'); END""")
 
 
 def retry(db, row, key):

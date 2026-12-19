@@ -25,3 +25,6 @@ A paid live incident checks the affected booking before repair, the same booking
 ## Payment safety
 
 The lab journals each original checkout in its own SQLite table in the same transaction as the simulated effect. Try duplicate charge submits a real duplicate insert inside a rollback-only savepoint. The guard rejects it even when the workflow effect is absent. Each distinct rejected demo request is counted once, up to eight per run. Fresh verification operations never count as customers or revenue.
+
+### Customer impact
+Only the four initial bookings count toward exposure at ₹5,000 each. Verification journeys are excluded. Recovered exposure measures confirmed fulfillment of previously overdue orders. All amounts are simulated.

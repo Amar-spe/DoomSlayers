@@ -11,3 +11,4 @@ article{background:#141d26;border:1px solid var(--line);border-radius:15px;paddi
 article b{font-size:23px;display:block;margin:.4em 0}.good{color:var(--mint)}.warn{color:var(--heat)}
 section{margin-top:32px}h2{letter-spacing:-.035em}#notice{color:var(--mint)}
 .guard{margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.guard div{flex:1;min-width:200px}.guard button{background:transparent;border-color:var(--heat);color:var(--heat)}output{color:var(--mint);width:100%}
+#metrics article{background:linear-gradient(135deg,#182631,#101b24)}#metrics b{font-size:32px;letter-spacing:-.035em}#metrics article:nth-child(2) b{color:var(--heat)}#metrics article:nth-child(3) b{color:var(--mint)}#progress{margin-top:14px;font:14px/1.8 monospace;color:var(--mint)}
