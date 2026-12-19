@@ -58,7 +58,9 @@ class Boundary:
         await self.app(scope, replay, private)
 
 
-app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION)
+from backend.api.bridge import lifespan
+
+app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION, lifespan=lifespan)
 app.add_middleware(Boundary)
 app.include_router(router)
 
@@ -70,4 +72,4 @@ async def invalid(request, exc):
 
 @app.get("/api/health")
 def health():
-    return {"contractVersion": CONTRACT_VERSION, "api": "ready", "engine": "unavailable"}
+    return {"contractVersion": CONTRACT_VERSION, "api": "ready", "engine": "ready" if hasattr(app.state, "engine") else "unavailable"}

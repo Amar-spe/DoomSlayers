@@ -38,6 +38,16 @@ def fixture_plan(inp: AgentInput) -> Decision:
     queues = [o for o in current if o.kind == "queue" and o.target.queue_id
               and o.target.component_id in components]
     queue = max(queues, key=lambda o: o.tick, default=None)
+    if budget.repairs_used < budget.max_repairs and "refreshProjection" in tools:
+        for effect in current:
+            if (effect.kind == "effects" and effect.facts.get("committed")
+                    and effect.target.operation_id and inp.external_mode != "LIVE"):
+                for view in current:
+                    if (view.kind == "projection" and view.target == effect.target
+                            and view.facts.get("complete") is False):
+                        return propose({"name": "refreshProjection", "target": effect.target},
+                                       "Committed effects missing from customer view",
+                                       [effect, view], True)
     if queue:
         target = queue.target
         health = [o for o in current if o.kind == "health"
@@ -48,6 +58,15 @@ def fixture_plan(inp: AgentInput) -> Decision:
                    if o.target.queue_id == target.queue_id and o.tick == queue.tick}
         if len(blocked) > 1 or len({o.facts.get("available") for o in heartbeats}) > 1:
             return stop("Conflicting current observations require review")
+        if (blocked == {False} and queue.facts.get("paused") and queue.facts.get("depth")
+                and heartbeats and latest == queue.tick == inp.tick
+                and heartbeats[0].facts.get("available") is False
+                and heartbeats[0].facts.get("heartbeat", inp.tick) < inp.tick
+                and "resumeWorker" in tools and not tools["resumeWorker"].read_only
+                and budget.repairs_used < budget.max_repairs):
+            return propose({"name": "resumeWorker", "target": target},
+                           "Paused queue and missing worker heartbeat",
+                           [queue, heartbeats[0]], True)
         if (blocked == {True} and queue.facts.get("depth", 0) > 0
                 and heartbeats and latest == queue.tick == inp.tick
                 and heartbeats[0].facts.get("available") is True

@@ -108,3 +108,17 @@ def read_endpoint(action):
 
 for name in ("services", "templates", "incidents", "benchmarks", "control", "resilience"):
     router.add_api_route("/" + name, read_endpoint(name), methods=["GET"], name=name)
+
+
+class Registration(Contract):
+    template_id: Id
+    display_name: str
+    config: dict
+    request_key: Id
+
+
+@router.post("/services")
+async def register(req: Request, body: Registration):
+    current = session(req)
+    store(req).count(current.room, "register", 4)
+    return await dispatch(req, current, "register", body.model_dump(by_alias=True))

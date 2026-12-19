@@ -38,3 +38,10 @@ authenticate each request, remove credentials and pass typed values to dispatch.
 The engine must check room, revision, epoch and approval validity atomically.
 Controls remain unavailable when engine state cannot be read. Operator route tests
 use a mock dispatch adapter. The dashboard has not yet had a browser smoke test.
+
+## Integrated offline demo
+Integrated Parth commit 406b816. Start the API using Uvicorn with one worker and the Vite frontend.
+Open a guest room and choose queueBlocked to see the worker timeline and customer results.
+The engine uses PHOENIX_SIM_DB (default phoenix_sim.sqlite). Live providers are disabled.
+Four repair cases restored original projections in integration tests. VERIFYING is pending
+independent fresh journeys and recurrence checks. A room currently supports two active runs.

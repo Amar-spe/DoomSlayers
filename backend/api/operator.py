@@ -15,6 +15,7 @@ class OperatorRequest(Contract):
 
 
 class Control(OperatorRequest):
+    run_id: Id | None = None
     request_key: Id
     mode: ControlMode
 
