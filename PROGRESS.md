@@ -21,3 +21,13 @@ tick and externalMode in PolicyContext. Current templates use QUEUE_BLOCKED,
 WORKER_STALLED and STALE_PROJECTION. Unknown repair prerequisites fail closed.
 The engine must recheck state and consume approval atomically using action_fingerprint.
 This pure decision cannot consume approvals or execute repairs.
+
+## API checkpoint
+Run one process. Sessions and fixed-minute rate counters persist in PHOENIX_SESSION_DB
+(default phoenix_sessions.sqlite). Local browser origins are localhost or 127.0.0.1
+on ports 5173 and 8000. Set PUBLIC_ORIGIN for an exact HTTPS origin.
+POST /api/session with {} creates a guest room. A matching PRESENTER_SECRET in
+the credential field creates a new presenter room and invalidates the old session.
+Live starts stay disabled pending the durable provider quota gate. Engine routes
+return 503 until the room-scoped dispatch adapter is connected. Parth has published
+scheduler and storage, but no complete engine dispatch interface yet.

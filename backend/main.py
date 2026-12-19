@@ -1,7 +1,71 @@
+import os
+
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
+
+from backend.api.routes import router
 from backend.contracts import CONTRACT_VERSION
 
+
+class Boundary:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def private(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["cache-control"] = "no-store"
+            await send(message)
+
+        async def reject(status, detail):
+            await JSONResponse({"detail": detail}, status_code=status)(scope, receive, private)
+
+        if scope["method"] != "POST":
+            return await self.app(scope, receive, private)
+        headers = Headers(scope=scope)
+        configured = os.getenv("PUBLIC_ORIGIN")
+        local = {f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (5173, 8000)}
+        origin = headers.get("origin", "")
+        if (len(headers.getlist("origin")) != 1 or (configured and origin != configured)
+                or not (origin in local or (origin == configured and origin.startswith("https://")))):
+            return await reject(403, "Origin rejected")
+        body = bytearray()
+        while True:
+            event = await receive()
+            if event["type"] == "http.disconnect":
+                return
+            chunk = event.get("body", b"")
+            if len(body) + len(chunk) > 16384:
+                return await reject(413, "Payload too large")
+            body.extend(chunk)
+            if not event.get("more_body"):
+                break
+        if body and headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return await reject(415, "JSON required")
+
+        async def replay():
+            nonlocal body
+            if body is None:
+                return await receive()
+            data, body = bytes(body), None
+            return {"type": "http.request", "body": data, "more_body": False}
+
+        await self.app(scope, replay, private)
+
+
 app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION)
+app.add_middleware(Boundary)
+app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail": "Invalid request"}, status_code=422)
 
 
 @app.get("/api/health")
