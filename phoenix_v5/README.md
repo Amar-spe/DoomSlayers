@@ -28,3 +28,6 @@ The lab journals each original checkout in its own SQLite table in the same tran
 
 ### Customer impact
 Only the four initial bookings count toward exposure at ₹5,000 each. Verification journeys are excluded. Recovered exposure measures confirmed fulfillment of previously overdue orders. All amounts are simulated.
+
+### Judge challenge
+Select a blocked queue, stopped worker, missing customer view or missing payment record. Blind mode makes a single random selection per request key and reveals it after completion. The planner sees observations only. A missing payment record should escalate for reconciliation because the independent charge journal already shows a debit.

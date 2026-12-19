@@ -125,3 +125,15 @@ def test_impact_excludes_fresh_charges(lab):
     assert stats["fresh"] == 3 and data["payments"]["charges"] == 4
     assert stats["restoredValue"] == 20000 and stats["atRisk"] == 0
     assert stats["restored"] == 4 and stats["recoveryTicks"] == data["tick"]-8
+
+@pytest.mark.parametrize("fault", ["blind", "staleProjection", "workerStopped", "missingEffect"])
+def test_challenge(lab, fault):
+    run = launch(lab, scenario=fault)
+    assert launch(lab, scenario=fault) == run
+    assert lab.post("/v5/start", json={"requestKey":"demo"}).status_code == 409
+    url = "/v5/state/"+run
+    assert lab.get(url).json()["reveal"] is None
+    advance(lab, 35)
+    state = lab.get(url).json()
+    assert state["reveal"] and (fault == "blind" or state["reveal"] == fault)
+    assert state["status"] == ("ESCALATED" if state["reveal"] == "missingEffect" else "RESOLVED")

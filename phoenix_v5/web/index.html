@@ -8,12 +8,18 @@
 <h1>Payment accepted.<br><em>Where’s my ticket?</em></h1>
 <p>Follow four concert bookings from payment to delivery. Each synthetic ticket costs ₹5,000.</p>
 <form id="challenge">
+<select id="scenario" aria-label="Challenge">
+<option value="queueBlocked">Blocked ticket queue</option>
+<option value="workerStopped">Stopped ticket worker</option>
+<option value="staleProjection">Missing customer view</option>
+<option value="missingEffect">Missing payment record</option>
+<option value="blind">Blind challenge</option></select>
 <select id="planner" aria-label="Planner"><option value="FIXTURE">Offline planner</option></select>
 <select id="proof" aria-label="Witness"><option value="OFF">Local evidence</option></select>
 <button>Start ticket incident →</button></form>
 <p id="notice" role="status"></p>
 <section id="run" hidden>
-<div id="metrics" class="grid"></div>
+<p id="reveal"></p><div id="metrics" class="grid"></div>
 <article id="progress" aria-live="polite"></article>
 <div class="heading"><h2>Customer ledger</h2><span id="phase"></span></div>
 <div id="orders" class="grid"></div>

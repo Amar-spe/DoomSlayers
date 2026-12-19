@@ -31,6 +31,7 @@ async function refresh() {
 }
 function render(data) {
   el('run').hidden=false
+  el('reveal').textContent=data.reveal?'Fault revealed · '+el('scenario').querySelector('[value="'+data.reveal+'"]').textContent:'Fault revealed when the run ends'
   const m=data.impact
   const money=n=>'₹'+n.toLocaleString('en-IN')
   const cards=[
@@ -79,7 +80,7 @@ el('challenge').onsubmit=async event=>{
   const button=event.submitter
   button.disabled=true
   try {
-    const result=await api('/v5/start',{requestKey:crypto.randomUUID(),plannerMode:el('planner').value,externalMode:el('proof').value})
+    const result=await api('/v5/start',{requestKey:crypto.randomUUID(),scenario:el('scenario').value,plannerMode:el('planner').value,externalMode:el('proof').value})
     run=result.runId
     el("retryResult").textContent=""
     sessionStorage.setItem('phoenix.v5',run)

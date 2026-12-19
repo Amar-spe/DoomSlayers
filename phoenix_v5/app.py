@@ -1,5 +1,7 @@
 """Run with one worker. V4 is mounted unchanged under the same origin."""
 from contextlib import asynccontextmanager
+from secrets import choice
+from backend.db import digest
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -48,14 +50,26 @@ def dashboard():
     return FileResponse(ROOT / "web/index.html")
 
 
+FAULTS = ("queueBlocked", "workerStopped", "staleProjection", "missingEffect")
+FINAL = {"RESOLVED", "PARTIAL", "ESCALATED"}
+
+
+def configure(db, run, scenario):
+    db.exec_driver_sql("UPDATE private_fixture SET fault=? WHERE run=?", (scenario, run))
+    db.exec_driver_sql("UPDATE components SET stopped=?,blocked=? WHERE run=? AND id=?",
+                       (int(scenario == "workerStopped"), int(scenario == "queueBlocked"),
+                        run, "ticket.issue-ticket"))
+
+
 class Challenge(Contract):
     request_key: Id
+    scenario: Literal["queueBlocked", "workerStopped", "staleProjection", "missingEffect", "blind"] = "queueBlocked"
     planner_mode: Literal["FIXTURE", "LLM"] = "FIXTURE"
     external_mode: Literal["OFF", "LIVE"] = "OFF"
 
 
 def lab_row(db, room, run):
-    row = one(db, """SELECT r.*,l.price FROM runs r JOIN lab l ON r.id=l.run
+    row = one(db, """SELECT r.*,l.price,l.scenario FROM runs r JOIN lab l ON r.id=l.run
               WHERE r.room=? AND r.id=?""", room, run)
     if not row:
         raise HTTPException(404, "Unknown challenge")
@@ -66,7 +80,7 @@ def lab_row(db, room, run):
 async def start(req: Request, body: Challenge):
     user = session(req)
     engine = req.app.state.engine
-    scenario = "queueBlocked"
+    hashed = digest(body.model_dump())
     key = "v5." + sha256(body.request_key.encode()).hexdigest()
     data = StartRequest(service_id="ticket", workflow_id="book", request_key=key,
                         scenario_id="normal", planner_mode=body.planner_mode, external_mode=body.external_mode)
@@ -74,15 +88,20 @@ async def start(req: Request, body: Challenge):
         raise HTTPException(403, "Presenter configuration required")
     async with engine.lock:
         with engine.store.write() as db:
+            previous = one(db, "SELECT * FROM api_runs WHERE room=? AND key=?", user.room, key)
+            if previous:
+                if previous["hash"] != hashed:
+                    raise HTTPException(409, "Challenge key already used")
+                return {"runId": previous["run"]}
             try:
                 run = engine.runtime._change(db, user.room, "start", data)["runId"]
             except ValueError:
                 raise HTTPException(409, "Finish the active ticket run first") from None
             if not one(db, "SELECT 1 FROM lab WHERE run=?", run):
-                # Stop issuance after checkout. Payments proceed through the normal v4 job path.
+                scenario = choice(FAULTS) if body.scenario == "blind" else body.scenario
+                db.exec_driver_sql("INSERT INTO api_runs VALUES(?,?,?,?,NULL)", (user.room, key, hashed, run))
                 db.exec_driver_sql("INSERT INTO lab VALUES(?,?,?)", (run, scenario, 5000))
-                db.exec_driver_sql("UPDATE components SET blocked=1 WHERE run=? AND id=?",
-                                   (run, "ticket.issue-ticket"))
+                configure(db, run, scenario)
                 audit(db, run, "challenge", "ticket")
     return {"runId": run}
 
@@ -111,7 +130,8 @@ def state(req: Request, run: str):
         db.exec_driver_sql("BEGIN")
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
-        return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
+        return dict(runId=run, reveal=row["scenario"] if row["status"] in FINAL else None,
+                    tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
                     payments=payments.summary(db, run), impact=impact.metrics(db, row, orders, engine.store.services(user.room)),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))
 
