@@ -1,7 +1,9 @@
 """Customer view shared by the local evidence cards and ephemeral Olostep pages."""
 import asyncio
 from dataclasses import dataclass, field
+import html
 import json
+import logging
 import os
 import re
 from secrets import compare_digest, token_urlsafe
@@ -44,20 +46,24 @@ class Page:
         main{{max-width:620px;border:1px solid #456;border-radius:22px;padding:40px}}
         small{{color:#fc9;font:13px monospace;overflow-wrap:anywhere}}</style>
         <main><small>PHOENIX / SYNTHETIC TICKET</small><h1>Midnight Sessions</h1>
-        <p>Booking {self.reference}</p><p>Payment {self.payment}</p>
-        <p>Ticket {self.ticket}</p><small>{self.marker}</small></main>"""
+        <p>Booking {html.escape(self.reference)}</p><p>Payment {html.escape(self.payment)}</p>
+        <p>Ticket {html.escape(self.ticket)}</p><small>{html.escape(self.marker)}</small></main>"""
 
 
 async def scrape(page, country=None, budget=10):
     """Only contact the fixed API. Never follow links returned by a provider."""
     origin = os.environ["PHOENIX_PROOF_ORIGIN"]
+    parsed = urlsplit(origin)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.path or parsed.query or parsed.fragment or parsed.port not in (None, 443)):
+        raise ValueError("Expected configured HTTPS origin")
     key = os.environ["OLOSTEP_API_KEY"]
     body = dict(url_to_scrape=origin+"/proof/"+page.token, formats=["markdown", "screenshot"])
     if country:
         body["country"] = country
     start = monotonic()
     async with asyncio.timeout(budget), httpx.AsyncClient(
-            trust_env=False, timeout=httpx.Timeout(budget - 1, connect=8)) as client:
+            trust_env=False, follow_redirects=False, timeout=httpx.Timeout(budget - 1, connect=8)) as client:
         async with client.stream("POST", "https://api.olostep.com/v1/scrapes",
                 headers={"Authorization": "Bearer "+key}, json=body) as response:
             response.raise_for_status()
@@ -106,8 +112,8 @@ class CustomerProofs(Proofs):
         receipt = None
         try:
             receipt = await scrape(page, country)
-        except (ValueError, TimeoutError, KeyError, TypeError, AttributeError, httpx.HTTPError):
-            pass
+        except (ValueError, TimeoutError, KeyError, TypeError, AttributeError, httpx.HTTPError) as exc:
+            logging.getLogger(__name__).warning("%s", type(exc).__name__)
         finally:
             self.pages.pop(page.token, None)
         finish(store, row, purpose, bool(receipt), receipt)

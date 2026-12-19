@@ -2,7 +2,6 @@
 from contextlib import asynccontextmanager
 import asyncio
 import sqlite3
-from threading import Lock
 from tempfile import TemporaryDirectory
 from contextlib import closing
 from backend.benchmark import _trial
@@ -110,6 +109,7 @@ def lab_row(db, room, run):
 @app.post("/v5/start")
 async def start(req: Request, body: Challenge):
     user = session(req)
+    req.app.state.sessions.count(user.room, "v5_start", 4)
     engine = req.app.state.engine
     hashed = digest(body.model_dump())
     key = "v5." + sha256(body.request_key.encode()).hexdigest()
@@ -177,7 +177,7 @@ def state(req: Request, run: str):
 
 
 @app.get("/v5/receipt/{run}")
-def receipt(req: Request, run: str):
+def receipt(req: Request, run: Id):
     data = state(req, run)
     if not data["report"]:
         raise HTTPException(409, "Wait for a final outcome")
@@ -192,6 +192,7 @@ class Replay(Contract):
 @app.post("/v5/replay/{run}")
 def replay(req: Request, run: str, body: Replay):
     user = session(req)
+    req.app.state.sessions.count(user.room, "v5_replay", 10)
     with req.app.state.engine.store.write() as db:
         row = lab_row(db, user.room, run)
         try:
@@ -201,7 +202,7 @@ def replay(req: Request, run: str, body: Replay):
         return dict(blocked=True, booking=op[:8], **payments.summary(db, run))
 
 
-trial_lock = Lock()
+trial_lock = asyncio.Lock()
 
 
 async def compare(scenario):
@@ -225,10 +226,11 @@ async def compare(scenario):
 
 
 @app.post("/v5/benchmark/{run}")
-def benchmark(req: Request, run: str):
+async def benchmark(req: Request, run: str):
     user = session(req)
+    req.app.state.sessions.count(user.room, "v5_benchmark", 4)
     store = req.app.state.engine.store
-    with trial_lock:
+    async with trial_lock:
         with store.engine.connect() as db:
             row = lab_row(db, user.room, run)
             if row["status"] not in FINAL:
@@ -236,7 +238,7 @@ def benchmark(req: Request, run: str):
             cached = one(db, "SELECT result FROM lab_trials WHERE run=?", run)
             if cached:
                 return json.loads(cached["result"])
-        result = asyncio.run(compare(row["scenario"]))
+        result = await compare(row["scenario"])
         with store.write() as db:
             db.exec_driver_sql("INSERT INTO lab_trials VALUES(?,?)", (run, json.dumps(result)))
         return result

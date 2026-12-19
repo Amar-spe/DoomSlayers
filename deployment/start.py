@@ -8,7 +8,9 @@ import uvicorn
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "10000"))
-    origin = os.getenv("RENDER_EXTERNAL_URL") or os.environ["PUBLIC_ORIGIN"]
+    origin = os.getenv("RENDER_EXTERNAL_URL") or os.getenv("PUBLIC_ORIGIN")
+    if not origin:
+        raise SystemExit("Configure PUBLIC_ORIGIN or RENDER_EXTERNAL_URL")
     os.environ["PUBLIC_ORIGIN"] = origin.rstrip("/")
     os.environ.setdefault("PHOENIX_PROOF_ORIGIN", origin.rstrip("/"))
     os.environ["PHOENIX_LOCAL_PORT"] = str(port)
@@ -30,4 +32,8 @@ if __name__ == "__main__":
                     workers=1,access_log=False)
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()

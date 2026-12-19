@@ -24,7 +24,7 @@ const el=id=>document.getElementById(id)
 let timer,last
 async function api(url,body){
  const res=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
- const d=await res.json()
+ const d=await res.json().catch(() => ({}))
  if(!res.ok) throw Object.assign(Error(d.detail||'Request failed'),{status:res.status})
  return d
 }
@@ -45,7 +45,7 @@ function render(d){
  el('log').replaceChildren(...d.events.slice(-40).reverse().map(e=>{const p=document.createElement('p');p.textContent=e.seconds+'s · '+e.text;return p}))
  el('proof').replaceChildren(...d.evidence.map(e=>{
  const a=card(e.purpose+' · '+e.source,e.ticket,e.reference+' · '+e.payment+' '+(e.receiptId||'')+' '+(e.country||''))
- if(e.screenshot){const link=document.createElement('a');link.href=e.screenshot;link.textContent=' Screenshot ↗';link.target='_blank';link.rel='noopener';a.append(link)}
+ if(e.screenshot){const link=document.createElement('a');link.href=e.screenshot;link.textContent=' Screenshot ↗';link.target='_blank';link.rel='noopener noreferrer';a.append(link)}
  return a
  }))
  el('orders').replaceChildren(...d.orders.slice(-8).reverse().map(o=>{const p=document.createElement('p');p.textContent=o.kind+' · '+o.reference+' · Ledger '+(o.issued?'issued':'waiting')+' · Customer '+(o.visible?'sees ticket':'waiting');return p}))

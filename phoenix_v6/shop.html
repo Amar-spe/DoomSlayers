@@ -40,6 +40,6 @@ el('pay').onclick=async()=>{
   }catch(e){el('notice').textContent=e.message}
   finally{el('pay').disabled=false}
 }
-if(probe && performance.getEntriesByType('navigation')[0].type!=='reload') ref=null
+if(probe && performance.getEntriesByType('navigation')?.[0]?.type !== 'reload') ref=null
 if(ref){el('pay').textContent='Try duplicate charge';read()}
 </script></html>

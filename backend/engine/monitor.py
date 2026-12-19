@@ -53,7 +53,7 @@ def inspect(db, row, command):
             "inspectQueue": ("queue", dict(depth=jobs["n"], paused=bool(component["stopped"]),
                                            blocked=bool(component["blocked"]),
                                            oldestAge=max(0, tick-(jobs["oldest"] or tick)))),
-            "readLogs": ("logs", dict(code=latest["kind"])),
+            "readLogs": ("logs", dict(code=latest["kind"] if latest else "none")),
             "readMetrics": ("metrics", dict(completions=count, heartbeat=component["heartbeat"])),
             "inspectDependencies": ("dependencies", dict(available=available)),
         }

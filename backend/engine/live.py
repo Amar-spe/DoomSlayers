@@ -13,7 +13,7 @@ from backend.integrations.olostep import ProofClient, snapshot
 def capabilities(presenter):
     enabled = presenter and os.getenv("PHOENIX_LIVE") == "1"
     origin = os.getenv("PHOENIX_PROOF_ORIGIN", "")
-    valid = bool(re.fullmatch(r"https://[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", origin))
+    valid = bool(re.fullmatch(r"https://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", origin))
     return dict(gemini=bool(enabled and os.getenv("GEMINI_API_KEY")),
                 olostep=bool(enabled and valid and os.getenv("OLOSTEP_API_KEY")))
 

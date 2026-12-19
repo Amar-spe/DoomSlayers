@@ -24,11 +24,11 @@ class Boundary:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["cache-control"] = "no-store"
+                headers.setdefault("referrer-policy", "no-referrer")
                 headers["x-content-type-options"] = "nosniff"
                 headers["x-frame-options"] = "DENY"
                 headers["content-security-policy"] = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
                 if scope["path"].startswith(("/proof/", "/v6/shop/")):
-                    headers["referrer-policy"] = "no-referrer"
                     headers["x-robots-tag"] = "noindex, nofollow"
             await send(message)
 
@@ -59,7 +59,7 @@ class Boundary:
             body.extend(chunk)
             if not event.get("more_body"):
                 break
-        if body and headers.get("content-type", "").split(";")[0].strip() != "application/json":
+        if body and headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
             return await reject(415, "JSON required")
 
         async def replay():

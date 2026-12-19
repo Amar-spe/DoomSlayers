@@ -38,7 +38,10 @@ class Checkout(Contract):
 
 def shutdown():
     for lab in list(labs.values()):
-        lab.close()
+        try:
+            lab.close()
+        except Exception:
+            continue
     labs.clear()
 
 
@@ -105,6 +108,7 @@ def dashboard(req: Request):
 @router.post("/v6/start")
 def start(req: Request, body: Options):
     user = session(req)
+    req.app.state.sessions.count(user.room, "v6_start", 4)
     caps = capabilities(user.presenter)
     if (body.ai and not caps["gemini"]) or (body.external and not caps["olostep"]):
         raise HTTPException(403, "Live provider unavailable")
@@ -124,14 +128,14 @@ def start(req: Request, body: Options):
             raise HTTPException(
                 503, "Install phoenix_v6/requirements.txt and Chrome"
             ) from None
-        for key, old in list(labs.items()):
-            if old.state == "Expired" or not old.r.exists(old.key + "open"):
-                labs.pop(key).close()
-        if user.room in labs:
-            raise HTTPException(409, "Close your existing concert first")
-        if len(labs) >= int(os.getenv("PHOENIX_CONCERT_LIMIT","3")):
-            raise HTTPException(429, "Close an existing sandbox first")
         try:
+            for key, old in list(labs.items()):
+                if old.state == "Expired" or not old.r.exists(old.key + "open"):
+                    labs.pop(key).close()
+            if user.room in labs:
+                raise HTTPException(409, "Close your existing concert first")
+            if len(labs) >= int(os.getenv("PHOENIX_CONCERT_LIMIT","3")):
+                raise HTTPException(429, "Close an existing sandbox first")
             lab = Lab(origin, body.ai, body.external)
         except RedisError:
             raise HTTPException(

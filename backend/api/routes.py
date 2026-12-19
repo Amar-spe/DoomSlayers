@@ -91,7 +91,7 @@ async def login(req: Request, body: Login, response: Response):
 def issue_session(req, response, presenter, method):
     token = store(req).issue(req.cookies.get(COOKIE, ""), presenter, method)
     response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=14400,
-                        secure=req.headers["origin"].startswith("https://"))
+                        secure=req.headers.get("origin", "").startswith("https://"))
     return features(presenter, method)
 
 
@@ -110,7 +110,8 @@ async def whoami(req: Request):
 async def logout(req: Request, response: Response):
     session(req)
     store(req).revoke(req.cookies[COOKIE])
-    response.delete_cookie(COOKIE)
+    response.delete_cookie(COOKIE, httponly=True, samesite="strict",
+                           secure=req.headers.get("origin", "").startswith("https://"))
     return {"signedOut": True}
 
 

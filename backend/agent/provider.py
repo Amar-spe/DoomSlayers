@@ -63,7 +63,7 @@ async def choose(inp: AgentInput) -> Decision:
     from uuid import uuid4
 
     model = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
-    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*", model):
         raise ValueError("Invalid Gemini model")
     choices = [tool.name for tool in inp.available_tools if not tool.read_only] + ["escalate"]
     facts = {obs.kind: obs.facts for obs in inp.observations}

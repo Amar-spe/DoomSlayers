@@ -70,8 +70,11 @@ def policy(facts):
 
 async def propose(facts):
     model = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
-    if not re.fullmatch("gemini-[a-zA-Z0-9.-]+", model):
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*", model):
         raise ValueError("model")
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise ValueError("Missing Gemini key")
     prompt = (
         "Pick exactly one command. Missing payment evidence requires escalate. "
         "API error: restoreStatus. Write deferred: resumeWrites. Issuer unavailable: restoreIssuer. "
@@ -84,14 +87,21 @@ async def propose(facts):
             "https://generativelanguage.googleapis.com/v1beta/models/"
             + model
             + ":generateContent",
-            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+            headers={"x-goog-api-key": key},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"temperature": 0},
             },
         )
         response.raise_for_status()
-        return response.json()["candidates"][0]["content"]["parts"][-1]["text"].strip()
+        candidates = response.json().get("candidates")
+        if not candidates:
+            raise ValueError("No Gemini candidates")
+        parts = candidates[0].get("content", {}).get("parts", [])
+        command = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if not command:
+            raise ValueError("No Gemini command")
+        return command
 
 
 class Lab(Concert):
@@ -142,6 +152,15 @@ class Lab(Concert):
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
 
+    def _stop_worker(self, timeout):
+        if self.worker is not None and self.worker.poll() is None:
+            self.worker.terminate()
+            try:
+                self.worker.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                self.worker.kill()
+                self.worker.wait()
+
     def inject(self, fault):
         with self.lock:
             if not self.canInject or self.hidden or self.stop.is_set():
@@ -151,8 +170,7 @@ class Lab(Concert):
             if fault not in FAULTS:
                 raise ValueError("Unknown fault")
             if fault == "pause":
-                self.worker.terminate()
-                self.worker.wait(timeout=4)
+                self._stop_worker(4)
             else:
                 control = {
                     "block": "blocked",
@@ -282,10 +300,11 @@ class Lab(Concert):
             if page.locator("#ticket").inner_text() == "Available":
                 break
             self.stop.wait(0.2)
+        txt = page.locator("#latency").inner_text().strip()
         return self.facts(
             page.locator("#ref").inner_text(),
             page.locator("#ticket").inner_text() == "Available",
-            int(page.locator("#latency").inner_text()) >= 1800,
+            (int(txt) if txt.isdigit() else 0) >= 1800,
             page.locator("#ticket").inner_text() == "Service unavailable",
         )
 
@@ -408,7 +427,5 @@ class Lab(Concert):
     def close(self):
         self.stop.set()
         self.thread.join(timeout=3)
-        if self.worker and self.worker.poll() is None:
-            self.worker.terminate()
-            self.worker.wait(timeout=5)
+        self._stop_worker(5)
         self.r.delete(self.key + "open")

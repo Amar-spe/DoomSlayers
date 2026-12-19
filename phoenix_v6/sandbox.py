@@ -106,7 +106,9 @@ class Concert:
         return self.r.get(self.key + ref) == "Available"
 
     def pending(self):
-        group = self.r.xinfo_groups(self.jobs)[0]
+        group = next((g for g in self.r.xinfo_groups(self.jobs) if g["name"] == "tickets"), None)
+        if group is None:
+            return 0
         return group["pending"] + (group["lag"] or 0)
 
     def work(self):

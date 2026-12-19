@@ -2,7 +2,7 @@ const el = id => document.getElementById(id)
 let run = sessionStorage.getItem('phoenix.v5')
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  if (!res.ok) throw Object.assign(new Error((await res.json()).detail || 'Request failed'), {code:res.status})
+  if (!res.ok) throw Object.assign(new Error((await res.json().catch(() => ({}))).detail || 'Request failed'), {code:res.status})
   return res.json()
 }
 async function init() {
@@ -30,9 +30,18 @@ async function refresh() {
     if(!['RESOLVED','PARTIAL','ESCALATED'].includes(data.status)) timer=setTimeout(refresh,1500)
   } catch(e) { el('notice').textContent=e.message }
 }
+function card(label,value,note) {
+  const article=document.createElement('article')
+  const title=document.createElement('small')
+  const amount=document.createElement('b')
+  title.textContent=label
+  amount.textContent=value
+  article.append(title,amount,note)
+  return article
+}
 function render(data) {
   el('run').hidden=false
-  el('reveal').textContent=data.reveal?'Fault revealed · '+el('scenario').querySelector('[value="'+data.reveal+'"]').textContent:'Fault revealed when the run ends'
+  el('reveal').textContent=data.reveal?'Fault revealed · '+(Array.from(el('scenario').options).find(o => o.value === data.reveal)?.textContent ?? data.reveal):'Fault revealed when the run ends'
   el('trial').hidden=!data.report
   el('receipt').hidden=!data.report
   if(data.report){
@@ -57,7 +66,7 @@ function render(data) {
     ['TICKETS RESTORED',m.restored+' / '+m.affected,money(m.restoredValue)+' in fulfilled orders'],
     ['VERIFIED RECOVERY',m.recoveryTicks===null?'—':m.recoveryTicks+' ticks',m.verification]
   ]
-  el('metrics').innerHTML=cards.map(([label,value,note])=>`<article><small>${label}</small><b>${value}</b>${note}</article>`).join('')
+  el('metrics').replaceChildren(...cards.map(([label,value,note])=>card(label,value,note)))
   el('progress').textContent=[m.planner==='LLM'?'Gemini':'Offline planner',m.repairs+' repairs',m.fresh+'/3 fresh journeys',m.watch+'/2 watch ticks','External: '+m.external.replaceAll('_',' ')].join('   ·   ')
   const p=data.payments
   el('charges').textContent=p.charges+' payments · ₹'+p.amount.toLocaleString('en-IN')
@@ -90,7 +99,14 @@ function render(data) {
   }))
   el('phase').textContent=data.status+' · TICK '+data.tick
   el('notice').textContent=data.ghosts+' overdue paid bookings without a verified ticket'
-  el('orders').innerHTML=data.orders.map(o=>`<article><small>BOOKING · ${o.id.slice(0,8)}</small><b class="${o.status==='DELIVERED'?'good':'warn'}">${o.status}</b>${o.paid?'₹5,000 paid':'Awaiting checkout'}<br><small>${o.age} ticks since booking</small></article>`).join('')
+  el('orders').replaceChildren(...data.orders.map(o=>{
+    const article=card('BOOKING · '+o.id.slice(0,8),o.status,o.paid?'₹5,000 paid':'Awaiting checkout')
+    article.querySelector('b').className=o.status==='DELIVERED'?'good':'warn'
+    const age=document.createElement('small')
+    age.textContent=o.age+' ticks since booking'
+    article.append(document.createElement('br'),age)
+    return article
+  }))
 }
 el('challenge').onsubmit=async event=>{
   event.preventDefault()
@@ -109,6 +125,7 @@ el('challenge').onsubmit=async event=>{
 init().catch(e=>el('notice').textContent=e.message)
 el('print').onclick=()=>window.print()
 el('replay').onclick=async ()=>{
+  if(!run) return
   el('replay').disabled=true
   try{
     const result=await api('/v5/replay/'+run,{requestKey:crypto.randomUUID()})
