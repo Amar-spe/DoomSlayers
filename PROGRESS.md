@@ -31,3 +31,10 @@ the credential field creates a new presenter room and invalidates the old sessio
 Live starts stay disabled pending the durable provider quota gate. Engine routes
 return 503 until the room-scoped dispatch adapter is connected. Parth has published
 scheduler and storage, but no complete engine dispatch interface yet.
+
+## Operator dashboard
+Use a distinct APPROVER_SECRET for control and approval requests. Operator routes
+authenticate each request, remove credentials and pass typed values to dispatch.
+The engine must check room, revision, epoch and approval validity atomically.
+Controls remain unavailable when engine state cannot be read. Operator route tests
+use a mock dispatch adapter. The dashboard has not yet had a browser smoke test.

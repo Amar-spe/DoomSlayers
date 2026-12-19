@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 
-from backend.api.routes import router
+from backend.api.operator import router
 from backend.contracts import CONTRACT_VERSION
 
 

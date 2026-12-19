@@ -50,3 +50,34 @@ def test_limits(api):
                 assert (await api.post(url, json={"credential": "bad"})).status_code == 403
             assert (await api.post(url, json={"credential": "bad"})).status_code == 429
     asyncio.run(check())
+
+
+def test_operator(api, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    engine = AsyncMock()
+    engine.dispatch.return_value = {"mode": "STOP", "controlEpoch": 2}
+    monkeypatch.setattr(app.state, "engine", engine, raising=False)
+    monkeypatch.setenv("APPROVER_SECRET", "test-operator")
+
+    async def check():
+        async with api:
+            control = dict(mode="STOP", expectedControlEpoch=1, requestKey="key",
+                           credential="test-presenter")
+            assert (await api.post("/api/control", json=control)).status_code == 401
+            await api.post("/api/session", json={})
+            assert (await api.post("/api/control", json=control)).status_code == 403
+            control["credential"] = "test-operator"
+            assert (await api.post("/api/control", json=control | {"mode": "OFF"})).status_code == 422
+            engine.dispatch.assert_not_awaited()
+            assert (await api.post("/api/control", json=control)).status_code == 200
+            room, action, data = engine.dispatch.await_args.args
+            assert action == "control" and data["expected_control_epoch"] == 1
+            assert "credential" not in data
+            approval = dict(approvalId="p", runId="r", serviceId="s", expectedRevision=2,
+                            expectedControlEpoch=1, decision="DENY", credential="test-operator")
+            assert (await api.post("/api/approve", json=approval)).status_code == 200
+            current, action, data = engine.dispatch.await_args.args
+            assert current == room and action == "approve" and data["decision"] == "DENY"
+            assert "credential" not in data
+    asyncio.run(check())
