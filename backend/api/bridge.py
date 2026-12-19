@@ -113,6 +113,25 @@ class Bridge:
             return self.snapshot(room, run)
         if action in ("state", "report"):
             return self.snapshot(room, data)
+        if action == "operation":
+            with store.engine.connect() as db:
+                item = one(db, """SELECT o.id, o.run, o.accepted, p.body FROM operations o
+                    JOIN runs r ON r.id=o.run LEFT JOIN projections p ON p.op=o.id
+                    WHERE r.room=? AND o.id=?""", room, data)
+                if not item:
+                    raise KeyError("Unknown operation")
+                effects = db.exec_driver_sql(
+                    "SELECT stage, tick FROM effects WHERE op=? ORDER BY tick", (data,)
+                ).mappings()
+                return dict(operationId=data, runId=item["run"], acceptedTick=item["accepted"],
+                            effects=[dict(e) for e in effects],
+                            projection=json.loads(item["body"]) if item["body"] else None)
+        if action == "incidents":
+            with store.engine.connect() as db:
+                rows = db.exec_driver_sql("""SELECT id, service, status, tick, repairs FROM runs
+                    WHERE room=? ORDER BY rowid DESC LIMIT 20""", (room,)).mappings()
+                return [dict(runId=r["id"], serviceId=r["service"], status=r["status"],
+                             tick=r["tick"], repairs=r["repairs"]) for r in rows]
         if action == "operations":
             if store.read(room, data.run_id)["status"] != "HEALTHY":
                 raise ValueError()
@@ -120,7 +139,9 @@ class Bridge:
         if action == "control" and data is None:
             return self.snapshot(room)
         if action in ("control", "approve"):
-            snap = self.snapshot(room, data.get("run_id"))
+            if not data.get("run_id"):
+                raise ValueError("Select a specific run")
+            snap = self.snapshot(room, data["run_id"])
             run = snap["runId"]
             if snap["controlEpoch"] != data["expected_control_epoch"]:
                 raise ValueError()

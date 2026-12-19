@@ -2,7 +2,7 @@ import os
 from secrets import compare_digest
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 
 from backend.contracts import Contract, Id, OperationRequest, StartRequest
 from .sessions import Sessions
@@ -110,10 +110,17 @@ for name in ("services", "templates", "incidents", "benchmarks", "control", "res
     router.add_api_route("/" + name, read_endpoint(name), methods=["GET"], name=name)
 
 
+class TemplateSettings(Contract):
+    workflow_label: str = Field(min_length=1, max_length=80)
+    stages: list[Id] | None = Field(None, min_length=2, max_length=6)
+    deadline_ticks: int | None = Field(None, ge=2, le=30)
+    enabled_capabilities: list[Id] | None = Field(None, max_length=8)
+
+
 class Registration(Contract):
     template_id: Id
-    display_name: str
-    config: dict
+    display_name: str = Field(min_length=1, max_length=80)
+    config: TemplateSettings
     request_key: Id
 
 
@@ -121,4 +128,4 @@ class Registration(Contract):
 async def register(req: Request, body: Registration):
     current = session(req)
     store(req).count(current.room, "register", 4)
-    return await dispatch(req, current, "register", body.model_dump(by_alias=True))
+    return await dispatch(req, current, "register", body.model_dump(by_alias=True, exclude_none=True))

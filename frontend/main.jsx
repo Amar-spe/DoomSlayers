@@ -90,7 +90,7 @@ function Console() {
         aria-label="Presenter credential" placeholder="Presenter credential (optional)"/>
         <button disabled={busy} value="session">Open room</button></form></article> :
     <div className="grid">
-      <Workspace services={services} state={state} select={id => {setSnapshot({}); select(id)}}/>
+
       <article><small>01 / Registry</small><h2>Services</h2>
         {services?.map(s => <div className="row" key={s.serviceId}>
           {s.displayName || s.serviceId}<b>{state?.runs?.find(r => r.service === s.serviceId)?.status || 'UNKNOWN'}</b></div>)}
@@ -102,16 +102,17 @@ function Console() {
         <div className="row">Verification<b>{state?.verification?.status || 'Unmeasured'}</b></div>
       </article>
       <article className="wide"><small>03 / Operator</small><h2>Recovery controls</h2>
-        <p>Current mode: {control?.mode || 'Unknown'}. SAFE blocks new repairs. STOP halts automated work.</p>
-        <form onSubmit={submit}>
+        <p>Selected run only · Current mode: {control?.mode || 'Unknown'}. SAFE blocks new repairs. STOP halts automated work.</p>
+        <form key={[state?.runId,control?.controlEpoch,state?.approval?.approvalId].join(':')} onSubmit={submit}>
           <input type="password" name="credential" autoComplete="off" required disabled={!control || busy}
             placeholder="Operator credential" aria-label="Operator credential"/>
           {buttons(['NORMAL','SAFE','STOP'])}
           {state?.approval?.status === 'PENDING' && <div className="wide">
-            <p>Pending approval for {state.serviceId} · {state.approval.actionFingerprint}</p>
+            <p>Review {state.decision?.command.name} for {state.serviceId} · {state.decision?.reason} · Expires {new Date(state.approval.expires * 1000).toLocaleTimeString()}</p>
             {buttons(['APPROVE','DENY'])}</div>}
         </form>
       </article>
+      <Workspace services={services} state={state} select={id => {setSnapshot({}); select(id)}}/>
     </div>}
   </main>
 }

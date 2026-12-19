@@ -65,3 +65,38 @@ def test_api_lifecycle(tmp_path, monkeypatch):
                 assert (await client.post("/api/session", json={})).is_success
                 assert (await client.get("/api/state", params={"runId": first["runId"]})).status_code == 409
     asyncio.run(exercise())
+
+
+def test_concurrent_control_and_operation_isolation(tmp_path):
+    from fastapi import HTTPException
+
+    async def pair():
+        bridge = Bridge(tmp_path / "two.sqlite")
+        user = Session("room-a", False)
+        other = Session("room-b", False)
+        for service, workflow in [("ticket", "book"), ("commerce", "purchase")]:
+            req = StartRequest(service_id=service, workflow_id=workflow,
+                               scenario_id="queueBlocked", request_key=service,
+                               planner_mode="FIXTURE", external_mode="OFF")
+            await bridge.dispatch(user, "start", req)
+        second, first = await bridge.dispatch(user, "incidents", None)
+        assert await bridge.dispatch(other, "incidents", None) == []
+        original = bridge.snapshot(user.room, first["runId"])
+        op = original["operations"][0]["operationId"]
+        assert (await bridge.dispatch(user, "operation", op))["effects"] == []
+        with pytest.raises(HTTPException):
+            await bridge.dispatch(other, "operation", op)
+        control = dict(run_id=first["runId"], mode="STOP", expected_control_epoch=0)
+        await bridge.dispatch(user, "control", control)
+        with pytest.raises(HTTPException):
+            await bridge.dispatch(user, "control", control)
+        for step in range(9):
+            await bridge.tick(*bridge.store.claim(int(time()) + step))
+        assert bridge.snapshot(user.room, first["runId"])["tick"] == 0
+        assert bridge.snapshot(user.room, second["runId"])["status"] == "VERIFYING"
+        await bridge.dispatch(user, "control", dict(control, mode="NORMAL", expected_control_epoch=1))
+        for step in range(28):
+            await bridge.tick(*bridge.store.claim(int(time()) + 10 + step))
+        assert bridge.snapshot(user.room, first["runId"])["status"] == "VERIFYING"
+        assert (await bridge.dispatch(user, "operation", op))["effects"]
+    asyncio.run(pair())
