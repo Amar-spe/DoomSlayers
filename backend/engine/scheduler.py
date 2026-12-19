@@ -1,5 +1,6 @@
 """Single-process polling, started and stopped by the FastAPI lifespan owner."""
 import asyncio
+import logging
 from time import time
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -12,7 +13,11 @@ def scheduler(store, advance, clock=time):
             lease = await asyncio.to_thread(store.claim, int(clock()))
             if not lease:
                 break
-            await advance(*lease)
+            try:
+                await advance(*lease)
+            except Exception as exc:
+                # Run isolation. Leave this lease to expire, then reconcile on the next poll.
+                logging.getLogger(__name__).warning("Simulation step failed (%s)", type(exc).__name__)
 
     instance = AsyncIOScheduler()
     instance.add_job(poll, "interval", seconds=1, coalesce=True, max_instances=1,

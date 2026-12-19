@@ -36,7 +36,7 @@ async def measured_plan(inp):
 
 def _isolated_policy(d, context):
     rule = next(r for r in context.capabilities if r.command_name == d.command.name)
-    allowed = rule.risk == "LOW" and context.control_mode == "NORMAL"
+    allowed = (rule.risk == "LOW" or context.approval is not None) and context.control_mode == "NORMAL"
     return PolicyVerdict(allowed=allowed, requires_approval=not allowed, risk=rule.risk,
                          code="offline", reason="Isolated trial only")
 

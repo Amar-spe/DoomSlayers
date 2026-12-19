@@ -1,5 +1,6 @@
 """File-backed simulation storage. Each write owns one short SQLite transaction."""
 from contextlib import contextmanager
+from threading import local
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -22,6 +23,9 @@ def digest(value):
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS controls(room TEXT PRIMARY KEY, mode TEXT, epoch INTEGER);
+CREATE TABLE IF NOT EXISTS requests(room TEXT, key TEXT, body_hash TEXT, response TEXT, PRIMARY KEY(room,key));
+CREATE TABLE IF NOT EXISTS pending(run TEXT PRIMARY KEY, decision TEXT);
 CREATE TABLE IF NOT EXISTS runs(
  id TEXT PRIMARY KEY, room TEXT NOT NULL, service TEXT NOT NULL, descriptor TEXT NOT NULL,
  workflow TEXT NOT NULL, revision INTEGER DEFAULT 0, epoch INTEGER DEFAULT 0,
@@ -106,7 +110,8 @@ def enqueue(db, row, request, cohort):
         if prior["body_hash"] != fingerprint:
             raise ValueError("Request conflict")
         return prior["id"]
-    if not row["active"] or row["mode"] != "NORMAL" or row["revision"] != request.expected_revision:
+    if (row["status"] == "AWAITING_APPROVAL" or not row["active"]
+            or row["mode"] != "NORMAL" or row["revision"] != request.expected_revision):
         raise ValueError("Inactive or stale request")
     if one(db, "SELECT count(*) n FROM operations WHERE run=?", row["id"])["n"] >= 32:
         raise ValueError("Run operation limit reached")
@@ -126,6 +131,7 @@ def enqueue(db, row, request, cohort):
 
 class Store:
     def __init__(self, path):
+        self._transaction = local()
         self.engine = create_engine(URL.create("sqlite", database=str(Path(path).resolve())),
                                     poolclass=NullPool)
 
@@ -148,14 +154,23 @@ class Store:
 
     @contextmanager
     def write(self):
+        # Synchronous nested commands share one transaction. Never await inside this block.
+        current = getattr(self._transaction, "connection", None)
+        if current is not None:
+            with current.begin_nested():
+                yield current
+            return
         with self.engine.connect() as db:
             db.exec_driver_sql("BEGIN IMMEDIATE")
+            self._transaction.connection = db
             try:
                 yield db
                 db.commit()
             except BaseException:
                 db.rollback()
                 raise
+            finally:
+                self._transaction.connection = None
 
     def start(self, room, descriptor, workflow):
         descriptor = validate(descriptor)
@@ -191,7 +206,14 @@ class Store:
         if ttl <= 0:
             raise ValueError("Invalid lease")
         with self.write() as db:
-            row = one(db, """SELECT * FROM runs WHERE active AND mode='NORMAL' AND status NOT IN ('AWAITING_APPROVAL','DETECTED')
+            expired = db.exec_driver_sql("""SELECT a.id, a.run FROM approvals a JOIN runs r
+                      ON r.id=a.run WHERE a.status='PENDING' AND a.expires<=? AND r.active
+                      AND r.status='AWAITING_APPROVAL' LIMIT 8""", (now,)).all()
+            for item in expired:
+                db.exec_driver_sql("UPDATE approvals SET status='EXPIRED' WHERE id=?", (item.id,))
+                db.exec_driver_sql("UPDATE runs SET active=0,status='ESCALATED' WHERE id=?", (item.run,))
+                audit(db, item.run, "expired", item.id)
+            row = one(db, """SELECT * FROM runs WHERE active AND mode='NORMAL' AND status != 'AWAITING_APPROVAL'
                       AND due<=? AND (token IS NULL OR expires<=?) ORDER BY due,rowid LIMIT 1""",
                       now, now)
             if not row:
