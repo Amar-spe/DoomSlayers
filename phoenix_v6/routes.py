@@ -7,8 +7,10 @@ import re
 import secrets
 import threading
 from pathlib import Path
+from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import Field
 
@@ -65,6 +67,7 @@ def proof(lab, ref, marker=None):
         else "Processing",
         reference=ref[:8],
         marker=marker or "PHX" + secrets.token_hex(18),
+        expires=monotonic() + 135,
     )
 
 
@@ -91,7 +94,9 @@ async def evidence(token: str):
 
 
 @router.get("/v6")
-def dashboard():
+def dashboard(req: Request):
+    if not req.app.state.sessions.lookup(req.cookies.get("phoenix_session", "")):
+        return RedirectResponse("/")
     return FileResponse(ROOT / "index.html")
 
 
@@ -105,7 +110,7 @@ def start(req: Request, body: Options):
     origin = "http://127.0.0.1:" + str(port)
     configured = os.getenv("PUBLIC_ORIGIN", "")
     if configured.startswith("https://") or re.fullmatch(
-        r"http://127\.0\.0\.1:[0-9]{1,5}", configured
+        r"http://(?:localhost|127\.0\.0\.1):[0-9]{1,5}", configured
     ):
         origin = configured
     with guard:
@@ -122,7 +127,7 @@ def start(req: Request, body: Options):
                 labs.pop(key).close()
         if user.room in labs:
             raise HTTPException(409, "Close your existing concert first")
-        if len(labs) >= 3:
+        if len(labs) >= int(os.getenv("PHOENIX_CONCERT_LIMIT","3")):
             raise HTTPException(429, "Close an existing sandbox first")
         try:
             lab = Lab(origin, body.ai, body.external)

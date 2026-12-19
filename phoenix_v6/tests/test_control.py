@@ -98,7 +98,10 @@ def test_live_controls(client, monkeypatch, bad):
         return httpx.Response(
             200,
             request=req,
-            json={"id": "sample", "result": {"markdown_content": text}},
+            json={
+                "id": "sample" + str(len(urls)),
+                "result": {"markdown_content": text},
+            },
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)

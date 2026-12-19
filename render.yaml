@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: phoenix-doomslayers
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    healthCheckPath: /api/health
+    envVars:
+      - key: PRESENTER_ID
+        value: presenter
+      - key: PRESENTER_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: PHOENIX_LIVE
+        value: "0"
+      - key: PHOENIX_CONCERT_LIMIT
+        value: "1"

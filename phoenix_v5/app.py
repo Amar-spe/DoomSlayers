@@ -19,7 +19,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.routes import session
@@ -64,7 +64,9 @@ app.mount("/v5/assets", StaticFiles(directory=ROOT / "web"))
 
 
 @app.get("/v5")
-def dashboard():
+def dashboard(req: Request):
+    if not req.app.state.sessions.lookup(req.cookies.get("phoenix_session", "")):
+        return RedirectResponse("/")
     return FileResponse(ROOT / "web/index.html")
 
 

@@ -56,3 +56,15 @@ $env:PUBLIC_ORIGIN='http://127.0.0.1:8062'
 ~~~
 
 CHECK_FAULTS can restrict the v6 browser test to a space-separated list of fault IDs or blind. The v6 mock provider tests reject unsafe actions and contradictory customer evidence without spending credits.
+
+## Bounded live verification
+
+Use only after authorizing provider usage. Save fresh GEMINI_API_KEY and OLOSTEP_API_KEY values in the ignored .env.live file at the repository root. Set PHOENIX_PROOF_ORIGIN there or in the process environment to a public HTTPS origin routing only to 127.0.0.1 port 8064. Never tunnel the console, Redis or the booking API.
+
+With the production assets built and Redis running, run the following from the root for one frozen-cache incident.
+
+~~~powershell
+.venv/Scripts/python.exe -m phoenix_v6.live_check --live both
+~~~
+
+The local app runs on 8063. A separate listener on 8064 accepts only GET requests for short-lived proof pages. The check uses a temporary presenter session and temporary databases, disables regional verification, and attempts one Gemini decision and up to three Olostep observations. It checks the original booking before and after recovery, three fresh browser bookings, three distinct receipts and a cleared queue. A failed prerequisite can stop the run before all provider calls. Close any external tunnel when done. The gemini option replaces Olostep with local evidence.

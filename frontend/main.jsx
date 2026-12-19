@@ -72,6 +72,7 @@ function Console() {
     event.preventDefault()
     const form = event.currentTarget
     const mode = event.nativeEvent.submitter?.value || 'session'
+    const presenterId = new FormData(form).get('presenterId')
     const credential = new FormData(form).get('credential')
     if (
       mode === 'STOP' &&
@@ -86,7 +87,7 @@ function Console() {
       if (mode === 'session' || mode === 'guest') {
         const session = await api(
             'session',
-            mode === 'session' && credential ? { credential } : {},
+            mode === 'session' ? { presenterId, credential } : {},
           )
         setEntering(!matchMedia('(prefers-reduced-motion: reduce)').matches)
         setUser(session)

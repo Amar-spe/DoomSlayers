@@ -9,6 +9,7 @@ with sync_playwright() as playwright:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8055"))
+    page.get_by_role("button", name="Continue as Guest").click()
     page.locator('a[href="/v5"]').first.click()
     page.wait_for_load_state("networkidle")
     page.locator("#challenge button").click()

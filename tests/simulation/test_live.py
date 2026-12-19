@@ -33,7 +33,7 @@ def test_guests_and_missing_configuration(live, monkeypatch):
     assert not live.post("/api/session", json={}).json()["liveEnabled"]
     assert live.post("/api/start", json=body()).status_code == 403
     monkeypatch.delenv("PHOENIX_LIVE")
-    assert not live.post("/api/session", json={"credential": "demo"}).json()["liveEnabled"]
+    assert not live.post("/api/session", json={"presenterId":"presenter", "credential": "demo"}).json()["liveEnabled"]
     assert live.post("/api/start", json=body()).status_code == 403
 
 
@@ -85,7 +85,7 @@ def test_live_recovery(live, monkeypatch, scenario, command, failure, expected):
             "id": f"receipt-{len(urls)}", "result": {"markdown_content": marker}})
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
-    assert live.post("/api/session", json={"credential": "demo"}).json()["liveEnabled"]
+    assert live.post("/api/session", json={"presenterId":"presenter", "credential": "demo"}).json()["liveEnabled"]
     data = body() | {"scenarioId": scenario}
     first = live.post("/api/start", json=data).json()
     assert live.post("/api/start", json=data).json()["runId"] == first["runId"]
@@ -110,7 +110,7 @@ def test_reserved_call_survives_restart_and_stop(live):
     from backend.engine.live import reserve, finish
     from backend.engine.recovery import control
 
-    live.post("/api/session", json={"credential": "demo"})
+    live.post("/api/session", json={"presenterId":"presenter", "credential": "demo"})
     run = live.post("/api/start", json=body()).json()["runId"]
     store = app.state.engine.store
     with store.engine.connect() as db:
@@ -128,7 +128,7 @@ def test_reserved_call_survives_restart_and_stop(live):
 def test_budget_and_breaker(live):
     from backend.engine.live import reserve, finish
 
-    live.post("/api/session", json={"credential": "demo"})
+    live.post("/api/session", json={"presenterId":"presenter", "credential": "demo"})
     run = live.post("/api/start", json=body()).json()["runId"]
     store = app.state.engine.store
     with store.engine.connect() as db:

@@ -1,5 +1,6 @@
 import PhoenixField from './PhoenixField'
-import React, { useState } from 'react'
+import { api } from './api'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   Sun,
   Moon,
@@ -56,6 +57,39 @@ export function Theme() {
   )
 }
 
+function GoogleSignIn() {
+  const box = useRef(null)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    let active = true
+    const script = document.createElement('script')
+    const failed = () => active && setNote('Google sign-in unavailable. Try again or continue as guest.')
+    api('auth/config').then(({googleClientId}) => {
+      if (!active) return
+      if (!googleClientId) return setNote('Google sign-in is not configured on this server.')
+      script.src = 'https://accounts.google.com/gsi/client'
+      script.async = true
+      script.onerror = failed
+      script.onload = () => {
+        if (!active) return
+        const google = window.google?.accounts?.id
+        if (!google) return failed()
+        google.initialize({client_id: googleClientId, auto_select: false, callback: async ({credential}) => {
+          if (!active) return
+          try {
+            await api('auth/google', {token: credential})
+            location.replace('/')
+          } catch { failed() }
+        }})
+        google.renderButton(box.current, {theme:'outline', size:'large', shape:'pill', text:'signin_with'})
+      }
+      document.head.appendChild(script)
+    }).catch(failed)
+    return () => {active=false; script.remove()}
+  }, [])
+  return <div className="googleSignIn"><div ref={box}/>{note && <small role="status">{note}</small>}</div>
+}
+
 export function Login({ busy, feedback, status, submit, departing = false }) {
   const [show, reveal] = useState(false)
   return (
@@ -77,16 +111,19 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
         </h1>
         <p>Your autonomous reliability workspace.</p>
         <form onSubmit={submit}>
-          <label htmlFor="key">
-            Presenter credential <em>Optional</em>
-          </label>
+          <label htmlFor="presenterId">Presenter ID</label>
+          <div className="field">
+            <ShieldCheck />
+            <input id="presenterId" name="presenterId" autoComplete="username" placeholder="Enter presenter ID" required maxLength={100} />
+          </div>
+          <label htmlFor="key">Password</label>
           <div className="field">
             <LockKeyhole />
             <input
               id="key"
               name="credential"
-              autoComplete="off"
-              placeholder="Enter access key"
+              required autoComplete="current-password"
+              placeholder="Enter password"
               type={show ? 'text' : 'password'}
             />
             <button
@@ -99,14 +136,13 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
           </div>
           {feedback && <div role="alert">{feedback}</div>}
           <button className="primary" disabled={busy} value="session">
-            {busy ? 'Connecting…' : 'Launch Console'} <ArrowRight />
+            {busy ? 'Connecting…' : 'Sign in as presenter'} <ArrowRight />
           </button>
-          <button disabled={busy} value="guest">
+          <button disabled={busy} value="guest" formNoValidate>
             Continue as Guest
           </button>
         </form>
-        <a href="/v6" className="labLink">Live concert sandbox →</a>
-        <a href="/v5" className="labLink">Ticket recovery lab →</a>
+        <GoogleSignIn />
         <p className="note">
           <ShieldCheck />
           Guest sessions run in an isolated simulation.

@@ -65,7 +65,7 @@ el('faults').onclick=e=>{if(e.target.dataset.id)act('fault/'+e.target.dataset.id
 el('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,room:undefined},null,2)],{type:'application/json'}));a.download='phoenix-concert.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 async function init(){
  let u
- try{u=await api('/api/session')}catch(e){if(e.status!==401)throw e;u=await api('/api/session',{})}
+ try{u=await api('/api/session')}catch(e){if(e.status!==401)throw e;location.replace('/');return}
  el('ai').disabled=!u.providers?.gemini;el('external').disabled=!u.providers?.olostep
  el('config').textContent='Defaults to local rules and local proof. Paid options require a configured presenter session.'
  await refresh();el('start').disabled=false

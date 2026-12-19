@@ -63,7 +63,7 @@ def test_witness(lab, monkeypatch, mismatch):
     monkeypatch.setenv("OLOSTEP_API_KEY", "mock-value")
     monkeypatch.setenv("PHOENIX_PROOF_ORIGIN", "https://proof.example.org")
     monkeypatch.setenv("V5_SECOND_COUNTRY", "IN")
-    lab.post("/api/session", json={"credential":"fixture"})
+    lab.post("/api/session", json={"presenterId":"presenter","credential":"fixture"})
     monkeypatch.setenv("GEMINI_API_KEY", "mock-value")
     urls = []
     plans = []

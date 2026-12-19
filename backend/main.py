@@ -36,6 +36,7 @@ class Boundary:
         port = os.getenv("PHOENIX_LOCAL_PORT", "")
         if configured and port.isascii() and port.isdigit() and len(port) <= 5 and 1 <= int(port) <= 65535:
             local.add(f"http://127.0.0.1:{int(port)}")
+            local.add(f"http://localhost:{int(port)}")
         origin = headers.get("origin", "")
         if (len(headers.getlist("origin")) != 1 or (configured and origin != configured)
                 or not (origin in local or (origin == configured and origin.startswith("https://")))):

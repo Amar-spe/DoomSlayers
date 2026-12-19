@@ -382,7 +382,7 @@ export function Dashboard({
           </React.Fragment>
         ))}
         <form onSubmit={submit}>
-          <small>{user.presenter ? 'Presenter' : 'Guest'} · {state?.externalMode === 'LIVE' ? 'Olostep' : 'Local verification'}</small>
+          <small>{user.method || 'Guest'} · {state?.externalMode === 'LIVE' ? 'Olostep' : 'Local verification'}</small>
           <button value="logout">
             <LogOut /> Sign out
           </button>

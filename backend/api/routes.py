@@ -13,6 +13,7 @@ COOKIE = "phoenix_session"
 
 
 class Login(Contract):
+    presenter_id: str | None = Field(default=None, max_length=100)
     credential: SecretStr | None = None
 
 
@@ -46,27 +47,63 @@ async def dispatch(req, current, action, data):
     return await engine.dispatch(current, action, data)
 
 
+class GoogleLogin(Contract):
+    token: SecretStr = Field(min_length=10, max_length=12000)
+
+
+@router.get("/auth/config")
+def config():
+    return {"googleClientId": os.getenv("GOOGLE_CLIENT_ID", "")}
+
+
+@router.post("/auth/google")
+def google_login(req: Request, body: GoogleLogin, response: Response):
+    from google.auth.transport.requests import Request as GoogleRequest
+    from google.auth.exceptions import GoogleAuthError
+    from google.oauth2 import id_token
+    from requests.exceptions import RequestException
+
+    store(req).count(req.client.host if req.client else "local", "google", 15)
+    audience = os.getenv("GOOGLE_CLIENT_ID")
+    if not audience:
+        raise HTTPException(503, "Google sign-in unavailable")
+    try:
+        claims = id_token.verify_oauth2_token(body.token.get_secret_value(), GoogleRequest(), audience=audience)
+        if not claims.get("sub") or claims.get("email_verified") is not True:
+            raise ValueError()
+    except (GoogleAuthError, ValueError, TypeError, KeyError, RequestException):
+        raise HTTPException(403, "Google identity rejected") from None
+    return issue_session(req, response, False, "Google")
+
+
 @router.post("/session")
 async def login(req: Request, body: Login, response: Response):
-    presenter = body.credential is not None
+    presenter = bool(body.model_fields_set)
     if presenter:
         authenticate(req, body.credential, "PRESENTER_SECRET")
+        if not compare_digest((body.presenter_id or "").encode(), os.getenv("PRESENTER_ID", "presenter").encode()):
+            raise HTTPException(403, "Access denied")
     else:
         store(req).count(req.client.host if req.client else "local", "guest", 20)
-    token = store(req).issue(req.cookies.get(COOKIE, ""), presenter)
+    return issue_session(req, response, presenter, "Presenter" if presenter else "Guest")
+
+
+def issue_session(req, response, presenter, method):
+    token = store(req).issue(req.cookies.get(COOKIE, ""), presenter, method)
     response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=14400,
                         secure=req.headers["origin"].startswith("https://"))
-    return features(presenter)
+    return features(presenter, method)
 
 
-def features(presenter):
+def features(presenter, method):
     caps = capabilities(presenter)
-    return {"presenter": presenter, "liveEnabled": any(caps.values()), "providers": caps}
+    return {"method": method, "presenter": presenter, "liveEnabled": any(caps.values()), "providers": caps}
 
 
 @router.get("/session")
 async def whoami(req: Request):
-    return features(session(req).presenter)
+    current = session(req)
+    return features(current.presenter, current.method)
 
 
 @router.post("/logout")

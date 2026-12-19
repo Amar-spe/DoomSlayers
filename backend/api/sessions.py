@@ -13,6 +13,7 @@ from fastapi import HTTPException
 class Session:
     room: str
     presenter: bool
+    method: str = "Guest"
 
 
 def digest(value: str):
@@ -31,6 +32,9 @@ class Sessions:
                     PRIMARY KEY(scope, category, minute));
             """)
 
+            if "method" not in {r[1] for r in db.execute("PRAGMA table_info(api_sessions)")}:
+                db.execute("ALTER TABLE api_sessions ADD COLUMN method TEXT DEFAULT 'Guest'")
+
     def count(self, scope, category, limit):
         minute = int(time.time()) // 60
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -45,17 +49,17 @@ class Sessions:
 
     def lookup(self, token):
         with closing(sqlite3.connect(self.path)) as db:
-            row = db.execute("SELECT room,presenter FROM api_sessions WHERE token=? AND expires>?",
+            row = db.execute("SELECT room,presenter,method FROM api_sessions WHERE token=? AND expires>?",
                              (digest(token), time.time())).fetchone()
-        return Session(row[0], bool(row[1])) if row else None
+        return Session(row[0], bool(row[1]), row[2]) if row else None
 
-    def issue(self, previous, presenter):
+    def issue(self, previous, presenter, method="Guest"):
         token = secrets.token_urlsafe(32)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DELETE FROM api_sessions WHERE token=? OR expires<=?",
                        (digest(previous), time.time()))
-            db.execute("INSERT INTO api_sessions VALUES (?,?,?,?)",
-                       (digest(token), secrets.token_hex(16), presenter, int(time.time()) + 14400))
+            db.execute("INSERT INTO api_sessions VALUES (?,?,?,?,?)",
+                       (digest(token), secrets.token_hex(16), presenter, int(time.time()) + 14400, method))
         return token
 
     def revoke(self, token):

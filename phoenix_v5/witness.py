@@ -48,7 +48,7 @@ class Page:
         <p>Ticket {self.ticket}</p><small>{self.marker}</small></main>"""
 
 
-async def scrape(page, country=None):
+async def scrape(page, country=None, budget=10):
     """Only contact the fixed API. Never follow links returned by a provider."""
     origin = os.environ["PHOENIX_PROOF_ORIGIN"]
     key = os.environ["OLOSTEP_API_KEY"]
@@ -56,7 +56,8 @@ async def scrape(page, country=None):
     if country:
         body["country"] = country
     start = monotonic()
-    async with asyncio.timeout(10), httpx.AsyncClient(trust_env=False, timeout=9) as client:
+    async with asyncio.timeout(budget), httpx.AsyncClient(
+            trust_env=False, timeout=httpx.Timeout(budget - 1, connect=8)) as client:
         async with client.stream("POST", "https://api.olostep.com/v1/scrapes",
                 headers={"Authorization": "Bearer "+key}, json=body) as response:
             response.raise_for_status()

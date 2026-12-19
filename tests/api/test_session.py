@@ -30,7 +30,7 @@ def test_session(api):
             start = dict(serviceId="a", workflowId="checkout", scenarioId="blind",
                          requestKey="k", plannerMode="LLM", externalMode="OFF")
             assert (await api.post("/api/start", json=start)).status_code == 403
-            login = await api.post("/api/session", json={"credential": "test-presenter"})
+            login = await api.post("/api/session", json={"presenterId":"presenter", "credential": "test-presenter"})
             assert login.json()["presenter"] is True
             assert not app.state.sessions.lookup(token)
             assert (await api.post("/api/logout")).status_code == 200

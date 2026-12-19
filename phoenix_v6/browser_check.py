@@ -11,6 +11,7 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(origin)
+    page.get_by_role("button", name="Continue as Guest").click()
     page.locator('a[href="/v6"]').first.click()
     try:
         for fault in os.getenv(

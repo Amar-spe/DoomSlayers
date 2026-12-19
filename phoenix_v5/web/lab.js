@@ -10,8 +10,8 @@ async function init() {
   try { user=await api('/api/session') }
   catch(e) {
     if(e.code !== 401) throw e
-    user=await api('/api/session', {})
-    run = null
+    location.replace('/')
+    return
   }
   if(user.providers?.gemini) el('planner').add(new Option('Gemini · paid','LLM'))
   if(user.providers?.olostep) el('proof').add(new Option('Require Olostep · paid','LIVE'))

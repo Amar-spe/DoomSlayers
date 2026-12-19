@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from playwright.sync_api import sync_playwright
@@ -39,6 +40,12 @@ ACTIONS = (
     "restoreIssuer",
     "escalate",
 )
+
+
+def provider_call(func, *args):
+    # Playwright's synchronous driver owns the monitor thread's event loop.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(lambda: asyncio.run(func(*args))).result()
 
 
 def policy(facts):
@@ -199,7 +206,18 @@ class Lab(Concert):
         if self.external:
             self.proofs[view.token] = (view, ref)
             try:
-                receipt = asyncio.run(scrape(view, country))
+                self.event("Olostep requested · " + purpose)
+                receipt = provider_call(scrape, view, country, 120)
+                if any(
+                    e.get("receiptId") == receipt["receiptId"] for e in self.evidence
+                ):
+                    raise ValueError("Repeated Olostep receipt")
+            except (httpx.TimeoutException, TimeoutError):
+                self.event("Olostep failed · timed out waiting for " + purpose + " evidence")
+                raise
+            except httpx.HTTPStatusError as exc:
+                self.event("Olostep failed · HTTP " + str(exc.response.status_code))
+                raise
             finally:
                 self.proofs.pop(view.token, None)
             source = "Olostep"
@@ -300,7 +318,14 @@ class Lab(Concert):
             )
         self.observe(ref, "Before")
         expected = policy(facts)
-        action = asyncio.run(propose(facts)) if self.ai else expected
+        action = expected
+        if self.ai:
+            self.event("Gemini requested · measured booking facts")
+            try:
+                action = provider_call(propose, facts)
+            except httpx.HTTPStatusError as exc:
+                self.event("Gemini failed · HTTP " + str(exc.response.status_code))
+                raise
         self.case["proposal"] = action if action in ACTIONS else "rejected"
         self.event(
             ("Gemini" if self.ai else "Local rules")
