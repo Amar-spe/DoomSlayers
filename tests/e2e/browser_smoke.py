@@ -1,4 +1,4 @@
-﻿"""Run from the repository root after building frontend. Requires Playwright and Chrome."""
+"""Run from the repository root after building frontend. Requires Playwright and Chrome."""
 import os
 import socket
 import tempfile
@@ -34,8 +34,9 @@ def main():
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 page.goto(origin)
-                page.get_by_text("Session required", exact=True).wait_for()
-                page.get_by_role("button", name="Open room").click()
+                page.get_by_text("Simulation environment ready", exact=True).wait_for()
+                page.get_by_role("button", name="Continue as Guest").click()
+                page.get_by_role("button", name="Start simulation").click()
                 page.get_by_label("Service", exact=True).select_option("food")
                 page.get_by_role("button", name="Start run").click()
                 page.get_by_role("heading", name="RESOLVED", exact=True).wait_for(timeout=90000)
