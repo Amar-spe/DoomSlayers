@@ -1,0 +1,108 @@
+"""Run with one worker. V4 is mounted unchanged under the same origin."""
+from contextlib import asynccontextmanager
+from hashlib import sha256
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.api.routes import session
+from backend.api.sessions import Sessions
+from backend.contracts import Contract, Id, StartRequest
+from backend.db import audit, one
+from backend.main import Boundary, production_app
+from backend.verification import check
+from backend.db import flow
+
+ROOT = Path(__file__).parent
+v4 = production_app()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    os.environ["PHOENIX_SIM_DB"] = os.getenv("V5_SIM_DB", "phoenix-v5.sqlite")
+    app.state.sessions = v4.state.sessions = Sessions(os.getenv("V5_SESSION_DB", "sessions-v5.sqlite"))
+    async with v4.router.lifespan_context(v4):
+        bridge = app.state.engine = v4.state.engine
+        with bridge.store.write() as db:
+            db.exec_driver_sql("""CREATE TABLE IF NOT EXISTS lab(
+                run TEXT PRIMARY KEY REFERENCES runs(id), scenario TEXT, price INTEGER)""")
+        yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(Boundary)
+app.mount("/v5/assets", StaticFiles(directory=ROOT / "web"))
+
+
+@app.get("/v5")
+def dashboard():
+    return FileResponse(ROOT / "web/index.html")
+
+
+class Challenge(Contract):
+    request_key: Id
+
+
+def lab_row(db, room, run):
+    row = one(db, """SELECT r.*,l.price FROM runs r JOIN lab l ON r.id=l.run
+              WHERE r.room=? AND r.id=?""", room, run)
+    if not row:
+        raise HTTPException(404, "Unknown challenge")
+    return row
+
+
+@app.post("/v5/start")
+async def start(req: Request, body: Challenge):
+    user = session(req)
+    engine = req.app.state.engine
+    scenario = "queueBlocked"
+    key = "v5." + sha256(body.request_key.encode()).hexdigest()
+    data = StartRequest(service_id="ticket", workflow_id="book", request_key=key,
+                        scenario_id="normal", planner_mode="FIXTURE", external_mode="OFF")
+    async with engine.lock:
+        with engine.store.write() as db:
+            try:
+                run = engine.runtime._change(db, user.room, "start", data)["runId"]
+            except ValueError:
+                raise HTTPException(409, "Finish the active ticket run first") from None
+            if not one(db, "SELECT 1 FROM lab WHERE run=?", run):
+                # Stop issuance after checkout. Payments proceed through the normal v4 job path.
+                db.exec_driver_sql("INSERT INTO lab VALUES(?,?,?)", (run, scenario, 5000))
+                db.exec_driver_sql("UPDATE components SET blocked=1 WHERE run=? AND id=?",
+                                   (run, "ticket.issue-ticket"))
+                audit(db, run, "challenge", "ticket")
+    return {"runId": run}
+
+
+def ledger(db, row):
+    result = []
+    workflow = flow(row)
+    for op in db.exec_driver_sql("""SELECT o.*,p.body FROM operations o LEFT JOIN projections p
+            ON p.op=o.id WHERE o.run=? AND cohort='original' ORDER BY o.rowid""",
+            (row["id"],)).mappings():
+        paid = one(db, "SELECT tick FROM effects WHERE op=? AND stage='checkout'", op["id"])
+        delivered = check(db, op, workflow).completed
+        overdue = row["tick"]-op["accepted"] >= workflow.deadline_ticks
+        status = ("DELIVERED" if delivered else "GHOST" if paid and overdue else
+                  "PROCESSING" if paid else "UNPAID")
+        result.append(dict(id=op["id"], paid=bool(paid), status=status,
+                           age=row["tick"]-op["accepted"], price=row["price"]))
+    return result
+
+
+@app.get("/v5/state/{run}")
+def state(req: Request, run: str):
+    user = session(req)
+    engine = req.app.state.engine
+    with engine.store.engine.connect() as db:
+        db.exec_driver_sql("BEGIN")
+        row = lab_row(db, user.room, run)
+        orders = ledger(db, row)
+        return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders,
+                    ghosts=sum(o["status"] == "GHOST" for o in orders))
+
+
+app.mount("/", v4)
