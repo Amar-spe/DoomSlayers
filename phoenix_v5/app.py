@@ -1,5 +1,14 @@
 """Run with one worker. V4 is mounted unchanged under the same origin."""
 from contextlib import asynccontextmanager
+import asyncio
+import sqlite3
+from threading import Lock
+from tempfile import TemporaryDirectory
+from contextlib import closing
+from backend.benchmark import _trial
+from backend.db import Store
+from backend.engine.pipeline import seed
+from backend.sim.fixtures import inject
 import json
 from fastapi.responses import JSONResponse
 from backend.engine.runtime import audit_valid
@@ -37,6 +46,7 @@ async def lifespan(app):
         with bridge.store.write() as db:
             db.exec_driver_sql("""CREATE TABLE IF NOT EXISTS lab(
                 run TEXT PRIMARY KEY REFERENCES runs(id), scenario TEXT, price INTEGER)""")
+            db.exec_driver_sql("CREATE TABLE IF NOT EXISTS lab_trials(run TEXT PRIMARY KEY REFERENCES lab(run), result TEXT)")
         payments.install(bridge.store)
         impact.install(bridge.store)
         witness.install(bridge)
@@ -171,6 +181,47 @@ def replay(req: Request, run: str, body: Replay):
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return dict(blocked=True, booking=op[:8], **payments.summary(db, run))
+
+
+trial_lock = Lock()
+
+
+async def compare(scenario):
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "seed.sqlite"
+        store = Store(path)
+        service = next(s for s in store.services("trial") if s.service_id == "ticket")
+        run = store.start("trial", service, "book")
+        seed(store, "trial", run)
+        inject(store, "trial", run, "normal")
+        with store.write() as db:
+            configure(db, run, scenario)
+        store.engine.dispose()
+        results = {}
+        for name in ("heartbeat", "phoenix"):
+            clone = Path(directory) / (name + ".sqlite")
+            with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(clone)) as target:
+                source.backup(target)
+            results[name] = await _trial(clone, run, name == "heartbeat")
+        return results
+
+
+@app.post("/v5/benchmark/{run}")
+def benchmark(req: Request, run: str):
+    user = session(req)
+    store = req.app.state.engine.store
+    with trial_lock:
+        with store.engine.connect() as db:
+            row = lab_row(db, user.room, run)
+            if row["status"] not in FINAL:
+                raise HTTPException(409, "Finish the challenge first")
+            cached = one(db, "SELECT result FROM lab_trials WHERE run=?", run)
+            if cached:
+                return json.loads(cached["result"])
+        result = asyncio.run(compare(row["scenario"]))
+        with store.write() as db:
+            db.exec_driver_sql("INSERT INTO lab_trials VALUES(?,?)", (run, json.dumps(result)))
+        return result
 
 
 app.mount("/", v4)

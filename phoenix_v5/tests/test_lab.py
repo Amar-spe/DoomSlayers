@@ -151,3 +151,17 @@ def test_receipt(lab, fault):
     assert data["status"] == ("RESOLVED" if fault == "queueBlocked" else "ESCALATED")
     lab.post("/api/session", json={})
     assert lab.get(url).status_code == 404
+
+@pytest.mark.parametrize("fault", ["queueBlocked", "workerStopped", "staleProjection", "missingEffect"])
+def test_comparison(lab, fault):
+    run = launch(lab, scenario=fault)
+    url = "/v5/benchmark/"+run
+    assert lab.post(url, json={}).status_code == 409
+    advance(lab, 32)
+    result = lab.post(url, json={}).json()
+    assert result == lab.post(url, json={}).json()
+    assert result["phoenix"]["verified"] == (fault != "missingEffect")
+    assert bool(result["heartbeat"]["detectedTick"]) == (fault == "workerStopped")
+    assert not result["phoenix"]["duplicates"]
+    lab.post("/api/session", json={})
+    assert lab.post(url, json={}).status_code == 404

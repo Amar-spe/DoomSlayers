@@ -34,3 +34,8 @@ Select a blocked queue, stopped worker, missing customer view or missing payment
 
 ### Incident receipt
 After a terminal outcome, download JSON or print the customer ledger. The report includes the last proposed action, delivery and payment outcomes, witness observations and event hashes. Audit validity is checked against the local database at export time. This export is an unsigned snapshot and may include temporary provider screenshot links. Keep it within the demo team.
+
+### Matched comparison
+After the reveal, use Compare both approaches. A synthetic four-booking database is seeded with the selected fault and copied twice. The v4 offline benchmark runs a heartbeat responder and a delivery-aware responder with the same verifier. Results are cached per challenge. These trials measure simulated ticks and use no paid calls. A dash means no detection or no verified recovery.
+
+With the server running offline on port 8055 and Chrome and Playwright installed, run `.venv/Scripts/python.exe -m phoenix_v5.browser_check` from the project root. Run the combined suite with `.venv/Scripts/python.exe -m pytest phoenix_v5/tests tests`.

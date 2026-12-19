@@ -32,6 +32,7 @@ async function refresh() {
 function render(data) {
   el('run').hidden=false
   el('reveal').textContent=data.reveal?'Fault revealed · '+el('scenario').querySelector('[value="'+data.reveal+'"]').textContent:'Fault revealed when the run ends'
+  el('trial').hidden=!data.report
   el('receipt').hidden=!data.report
   if(data.report){
     const r=data.report
@@ -88,6 +89,7 @@ el('challenge').onsubmit=async event=>{
   button.disabled=true
   try {
     const result=await api('/v5/start',{requestKey:crypto.randomUUID(),scenario:el('scenario').value,plannerMode:el('planner').value,externalMode:el('proof').value})
+    el('scores').replaceChildren()
     run=result.runId
     el("retryResult").textContent=""
     sessionStorage.setItem('phoenix.v5',run)
@@ -105,4 +107,22 @@ el('replay').onclick=async ()=>{
     await refresh()
   }catch(e){el('retryResult').textContent=e.message}
   finally{el('replay').disabled=false}
+}
+el('compare').onclick=async ()=>{
+  const id=run
+  el('compare').disabled=true
+  try{
+    const result=await api('/v5/benchmark/'+id,{})
+    if(run!==id) return
+    el('scores').replaceChildren(...Object.entries(result).map(([name,r])=>{
+      const card=document.createElement('article')
+      const verdict=document.createElement('b')
+      verdict.textContent=r.outcome.replaceAll('_',' ')
+      verdict.className=r.verified?'good':'warn'
+      card.append(name.toUpperCase(),verdict,'Detection tick '+(r.detectedTick??'—')+' · Recovery ticks '+(r.recoveryTicks??'—'),
+        document.createElement('br'),r.attempts+' repairs · '+r.unresolved+' unresolved · '+r.duplicates+' duplicates')
+      return card
+    }))
+  }catch(e){if(id===run) el('scores').textContent=e.message}
+  finally{el('compare').disabled=false}
 }
