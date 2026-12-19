@@ -136,11 +136,13 @@ class Store:
             if db.exec_driver_sql("PRAGMA journal_mode=WAL").scalar() != "wal":
                 raise RuntimeError("WAL unavailable")
         with self.write() as db:
-            if db.exec_driver_sql("PRAGMA user_version").scalar() not in (0, 1):
+            if db.exec_driver_sql("PRAGMA user_version").scalar() not in (0, 1, 2):
                 raise RuntimeError("Unsupported database version")
-            db.exec_driver_sql("PRAGMA user_version=1")
+            db.exec_driver_sql("PRAGMA user_version=2")
             for statement in SCHEMA.split(";"):
                 db.exec_driver_sql(statement)
+            if "restricted" not in {r[1] for r in db.exec_driver_sql("PRAGMA table_info(components)")}:
+                db.exec_driver_sql("ALTER TABLE components ADD COLUMN restricted INTEGER DEFAULT 0")
 
     @contextmanager
     def write(self):

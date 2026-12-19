@@ -1,6 +1,8 @@
 """One deterministic simulation tick per transaction, one job per stage."""
 import json
 
+from backend.sim.fixtures import perturb
+from backend.engine.monitor import overdue
 from backend.adapters.effects import effect, projection
 from backend.contracts import OperationRequest
 from backend.contracts.runtime import ServiceDescriptor
@@ -64,6 +66,7 @@ def advance(store, room, run, *, token=None, now=None):
             raise ValueError("Tick budget exhausted")
         stages = flow(row).stage_ids
         components = ServiceDescriptor.model_validate_json(row["descriptor"]).components
+        perturb(db, row, components[0].component_id)
         db.exec_driver_sql("UPDATE components SET heartbeat=? WHERE run=? AND NOT stopped",
                            (tick, run))
         for index, stage in enumerate(stages):
@@ -76,6 +79,10 @@ def advance(store, room, run, *, token=None, now=None):
                 process(db, row, job["op"], stages, index, tick)
         db.exec_driver_sql("""UPDATE runs SET tick=?,revision=revision+1,token=NULL,expires=NULL
                            WHERE id=?""", (tick, run))
+        perturb(db, row, components[0].component_id)
+        if row["status"] == "HEALTHY" and overdue(db, scoped(db, room, run)):
+            db.exec_driver_sql("UPDATE runs SET status='DETECTED' WHERE id=?", (run,))
+            audit(db, run, "detected", str(tick))
         return tick
 
 
