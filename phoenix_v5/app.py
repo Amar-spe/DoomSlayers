@@ -20,7 +20,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 
 from backend.api.routes import session
 from backend.api.sessions import Sessions
@@ -60,7 +59,19 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(Boundary)
-app.mount("/v5/assets", StaticFiles(directory=ROOT / "web"))
+
+
+@app.get("/v5/assets/style.css")
+def stylesheet():
+    # Shared with the fan checkout, which opens without an operator session.
+    return FileResponse(ROOT / "web/style.css", media_type="text/css")
+
+
+@app.get("/v5/assets/lab.js")
+def lab_script(req: Request):
+    if not req.app.state.sessions.lookup(req.cookies.get("phoenix_session", "")):
+        raise HTTPException(401, "Session required")
+    return FileResponse(ROOT / "web/lab.js", media_type="text/javascript")
 
 
 @app.get("/v5")

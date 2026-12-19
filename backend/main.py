@@ -22,7 +22,14 @@ class Boundary:
 
         async def private(message):
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["cache-control"] = "no-store"
+                headers = MutableHeaders(scope=message)
+                headers["cache-control"] = "no-store"
+                headers["x-content-type-options"] = "nosniff"
+                headers["x-frame-options"] = "DENY"
+                headers["content-security-policy"] = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+                if scope["path"].startswith(("/proof/", "/v6/shop/")):
+                    headers["referrer-policy"] = "no-referrer"
+                    headers["x-robots-tag"] = "noindex, nofollow"
             await send(message)
 
         async def reject(status, detail):
@@ -67,7 +74,8 @@ class Boundary:
 
 from backend.engine.offline import create_app
 
-app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION)
+app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION,
+              docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(Boundary)
 app.include_router(router)
 

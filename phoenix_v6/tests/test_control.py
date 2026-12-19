@@ -21,6 +21,31 @@ def client(tmp_path, monkeypatch):
         yield api
 
 
+def test_public_boundary(client, monkeypatch):
+    for path in ("/docs", "/redoc", "/openapi.json", "/v5/assets/index.html"):
+        assert client.get(path).status_code == 404
+    assert client.get("/v5/assets/style.css").status_code == 200
+    assert client.get("/v5/assets/lab.js").status_code == 401
+    for path in ("/proof/missing", "/v6/shop/missing"):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert "noindex" in response.headers["x-robots-tag"]
+    assert client.post("/api/session", json={}).status_code == 200
+    script = client.get("/v5/assets/lab.js")
+    assert script.status_code == 200
+    assert script.headers["x-content-type-options"] == "nosniff"
+    assert client.post("/api/logout", json={}).status_code == 200
+    assert client.get("/v5/assets/lab.js").status_code == 401
+
+    lab = SimpleNamespace(checkout=lambda ref: True)
+    monkeypatch.setattr(routes, "shop", lambda room: lab)
+    for i in range(61):
+        result = client.post("/v6/shop/demo", json={"ref": "a" * 32})
+        assert result.status_code == (200 if i < 60 else 429)
+
+
 def test_gates(client):
     assert client.get("/v6/state").status_code == 401
     client.post("/api/session", json={})

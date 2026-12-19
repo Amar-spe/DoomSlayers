@@ -77,6 +77,8 @@ async def evidence(token: str):
         pair = lab.proofs.get(token)
         if pair:
             view, ref = pair
+            if lab.stop.is_set() or monotonic() >= view.expires:
+                raise HTTPException(404)
             actual = proof(lab, ref, view.marker)
             if (actual.ticket, actual.payment) != (view.ticket, view.payment):
                 raise HTTPException(409)
@@ -212,8 +214,10 @@ def concert(room: str):
 
 
 @router.post("/v6/shop/{room}")
-def buy(room: str, body: Checkout):
+def buy(room: str, body: Checkout, req: Request):
     lab = shop(room)
+    host = req.client.host if req.client else "local"
+    req.app.state.sessions.count(f"{room}:{host}", "checkout", 60)
     try:
         added = lab.checkout(body.ref)
     except ValueError as exc:
