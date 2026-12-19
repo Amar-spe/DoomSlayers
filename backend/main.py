@@ -58,9 +58,9 @@ class Boundary:
         await self.app(scope, replay, private)
 
 
-from backend.api.bridge import lifespan
+from backend.engine.offline import create_app
 
-app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION, lifespan=lifespan)
+app = FastAPI(title="Phoenix AI", version=CONTRACT_VERSION)
 app.add_middleware(Boundary)
 app.include_router(router)
 
@@ -73,3 +73,7 @@ async def invalid(request, exc):
 @app.get("/api/health")
 def health():
     return {"contractVersion": CONTRACT_VERSION, "api": "ready", "engine": "ready" if hasattr(app.state, "engine") else "unavailable"}
+
+
+# Install the verified offline runtime once, with a single scheduler.
+create_app()

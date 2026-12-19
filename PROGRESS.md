@@ -45,3 +45,8 @@ Open a guest room and choose queueBlocked to see the worker timeline and custome
 The engine uses PHOENIX_SIM_DB (default phoenix_sim.sqlite). Live providers are disabled.
 Four repair cases restored original projections in integration tests. VERIFYING is pending
 independent fresh journeys and recurrence checks. A room currently supports two active runs.
+
+## Integrated verifier
+The standard backend.main:app entry point now installs Parth's verified offline
+runtime from eb69a8d. It supersedes the earlier pending-verification notes.
+The frontend separates original and fresh checks and shows audit validity.

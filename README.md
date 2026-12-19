@@ -41,3 +41,28 @@ Use Python 3.11 or 3.12 in an isolated environment. From the repository root run
 Start `python -m uvicorn backend.main:app --workers 1`. In a second terminal
 run `cd frontend`, `npm ci` and `npm run dev`. Vite proxies /api to port 8000.
 The health endpoint reports API availability separately from engine readiness.
+
+## Offline demo and checks
+
+Use one Uvicorn worker and open the Vite URL on localhost port 5173.
+Open a guest room, select Ticket booking and queueBlocked, then start a run.
+Watch the accepted operations, repair decision, effects and visible tickets.
+The verifier checks the original operations and three sequential fresh operations.
+Wait for the recurrence watch to finish before reporting RESOLVED. Download
+the snapshot for the event history, decision, verification results and audit status.
+
+For a second incident choose E-commerce and workerStopped. The selected run
+determines which controls apply. For restrictedRepair configure APPROVER_SECRET
+in the backend environment before startup, distinct from PRESENTER_SECRET.
+Never store credentials in source files. The default runtime uses offline fixtures.
+Live Gemini and external proof are disabled in the demo.
+
+Run the backend regression suite with python -m pytest -q tests and the HTTP
+smoke suite separately with python -m pytest -q tests/simulation/integration_check.py.
+From frontend run npm test and npm run build. The HTTP suite uses temporary
+databases and includes a real scheduler test. It does not drive a browser.
+
+For a browser smoke test, install the optional Python playwright package and
+Chrome, build the frontend, and leave local port 8000 free. Run
+`python -m tests.e2e.browser_smoke` from the root. It uses temporary databases
+and checks food delivery recovery through the built dashboard.

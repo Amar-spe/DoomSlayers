@@ -1,5 +1,6 @@
-﻿import React, {useState} from 'react'
+import React, {useState} from 'react'
 import {api} from './api'
+import {Verification} from './Verification'
 
 export function Workspace({services, state, select}) {
   const [message, setMessage] = useState('')
@@ -70,7 +71,7 @@ export function Workspace({services, state, select}) {
         <span>Accepted · {op.operationId.slice(0,8)} · {op.effects} effects</span>
         <b>{op.projection ? op.projection.ticket || op.projection.shipment || op.projection.ref : 'Awaiting delivery'}</b>
       </div>)}
-      <p>Independent verification: {state.verification?.status || 'Pending'}</p>
+      <Verification state={state}/>
       <button onClick={() => {
         const link = document.createElement('a')
         link.href = URL.createObjectURL(new Blob([JSON.stringify(state,null,2)], {type:'application/json'}))

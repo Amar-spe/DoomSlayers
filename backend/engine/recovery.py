@@ -181,6 +181,7 @@ def execute(store, room, run, decision, authorize=None, now=None):
             db.exec_driver_sql("INSERT INTO approvals VALUES(?,?,?,?,?,?,'PENDING')",
                                (uid(), run, key, row["revision"], row["epoch"], now+60))
             db.exec_driver_sql("UPDATE runs SET status='AWAITING_APPROVAL' WHERE id=?", (run,))
+            db.exec_driver_sql("INSERT OR REPLACE INTO pending VALUES(?,?)", (run, d.model_dump_json()))
             audit(db, run, "pending", key)
             return "AWAITING_APPROVAL"
         if (not verdict.allowed or verdict.requires_approval or

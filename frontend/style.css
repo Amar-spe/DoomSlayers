@@ -22,3 +22,4 @@ button:disabled{opacity:.45;cursor:default}
 button:hover:enabled{filter:brightness(1.13)}
 :focus-visible{outline:3px solid #f6ca85;outline-offset:3px}
 select{max-width:100%;color:#e9f7ff;background:#10161c;border:1px solid #506371;border-radius:8px;padding:12px;font:inherit}summary{cursor:pointer;color:#94e6d1}article form{margin:16px 0}.row span{min-width:0;overflow-wrap:anywhere}code{color:#99c8c0;font-size:12px}
+.verification{padding:12px 0}.verification details{margin:8px 0}.verification p{font-size:14px}
