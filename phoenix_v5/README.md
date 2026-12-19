@@ -31,3 +31,6 @@ Only the four initial bookings count toward exposure at ₹5,000 each. Verificat
 
 ### Judge challenge
 Select a blocked queue, stopped worker, missing customer view or missing payment record. Blind mode makes a single random selection per request key and reveals it after completion. The planner sees observations only. A missing payment record should escalate for reconciliation because the independent charge journal already shows a debit.
+
+### Incident receipt
+After a terminal outcome, download JSON or print the customer ledger. The report includes the last proposed action, delivery and payment outcomes, witness observations and event hashes. Audit validity is checked against the local database at export time. This export is an unsigned snapshot and may include temporary provider screenshot links. Keep it within the demo team.

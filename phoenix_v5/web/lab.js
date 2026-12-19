@@ -32,6 +32,13 @@ async function refresh() {
 function render(data) {
   el('run').hidden=false
   el('reveal').textContent=data.reveal?'Fault revealed · '+el('scenario').querySelector('[value="'+data.reveal+'"]').textContent:'Fault revealed when the run ends'
+  el('receipt').hidden=!data.report
+  if(data.report){
+    const r=data.report
+    el('audit').textContent=(r.auditValid?'Event chain intact':'Event chain invalid')+' · Proposed action: '+(r.proposedAction || 'None')
+    el('timeline').textContent=r.timeline.map(e=>e.kind).join(' → ')
+    el('download').href='/v5/receipt/'+data.runId
+  }
   const m=data.impact
   const money=n=>'₹'+n.toLocaleString('en-IN')
   const cards=[
@@ -89,6 +96,7 @@ el('challenge').onsubmit=async event=>{
   finally {button.disabled=false}
 }
 init().catch(e=>el('notice').textContent=e.message)
+el('print').onclick=()=>window.print()
 el('replay').onclick=async ()=>{
   el('replay').disabled=true
   try{

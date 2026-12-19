@@ -137,3 +137,17 @@ def test_challenge(lab, fault):
     state = lab.get(url).json()
     assert state["reveal"] and (fault == "blind" or state["reveal"] == fault)
     assert state["status"] == ("ESCALATED" if state["reveal"] == "missingEffect" else "RESOLVED")
+
+@pytest.mark.parametrize("fault", ["queueBlocked", "missingEffect"])
+def test_receipt(lab, fault):
+    url = "/v5/receipt/"+launch(lab, scenario=fault)
+    assert lab.get(url).status_code == 409
+    advance(lab, 32)
+    response = lab.get(url)
+    assert "attachment" in response.headers["content-disposition"]
+    data = response.json()
+    assert data["report"]["auditValid"] and data["report"]["timeline"]
+    assert data["report"]["proposedAction"] == ("unblockQueue" if fault == "queueBlocked" else "wait")
+    assert data["status"] == ("RESOLVED" if fault == "queueBlocked" else "ESCALATED")
+    lab.post("/api/session", json={})
+    assert lab.get(url).status_code == 404

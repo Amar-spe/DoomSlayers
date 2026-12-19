@@ -1,5 +1,8 @@
 """Run with one worker. V4 is mounted unchanged under the same origin."""
 from contextlib import asynccontextmanager
+import json
+from fastapi.responses import JSONResponse
+from backend.engine.runtime import audit_valid
 from secrets import choice
 from backend.db import digest
 from hashlib import sha256
@@ -130,10 +133,28 @@ def state(req: Request, run: str):
         db.exec_driver_sql("BEGIN")
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
-        return dict(runId=run, reveal=row["scenario"] if row["status"] in FINAL else None,
+        report = None
+        if row["status"] in FINAL:
+            proposal = one(db, "SELECT proposal FROM api_runs WHERE run=?", run)
+            decision = json.loads(proposal["proposal"]) if proposal and proposal["proposal"] else {}
+            events = [dict(event) for event in db.exec_driver_sql(
+                "SELECT seq,kind,hash FROM events WHERE run=? ORDER BY seq", (run,)).mappings()]
+            report = dict(auditValid=audit_valid(db, run), timeline=events,
+                          proposedAction=decision.get("command", {}).get("name"),
+                          synthetic=True, currency="INR")
+        return dict(runId=run, report=report, reveal=row["scenario"] if row["status"] in FINAL else None,
                     tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
                     payments=payments.summary(db, run), impact=impact.metrics(db, row, orders, engine.store.services(user.room)),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))
+
+
+@app.get("/v5/receipt/{run}")
+def receipt(req: Request, run: str):
+    data = state(req, run)
+    if not data["report"]:
+        raise HTTPException(409, "Wait for a final outcome")
+    return JSONResponse(data, headers={"Cache-Control": "no-store",
+        "Content-Disposition": f'attachment; filename="phoenix-{run}.json"'})
 
 
 class Replay(Contract):
