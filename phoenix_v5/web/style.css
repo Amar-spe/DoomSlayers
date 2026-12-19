@@ -10,3 +10,4 @@ button{background:var(--heat);color:#191611;cursor:pointer;font-weight:700}butto
 article{background:#141d26;border:1px solid var(--line);border-radius:15px;padding:20px;overflow-wrap:anywhere}
 article b{font-size:23px;display:block;margin:.4em 0}.good{color:var(--mint)}.warn{color:var(--heat)}
 section{margin-top:32px}h2{letter-spacing:-.035em}#notice{color:var(--mint)}
+.guard{margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.guard div{flex:1;min-width:200px}.guard button{background:transparent;border-color:var(--heat);color:var(--heat)}output{color:var(--mint);width:100%}

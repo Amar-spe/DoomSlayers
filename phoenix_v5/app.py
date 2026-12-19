@@ -17,7 +17,7 @@ from backend.verification import check
 from backend.db import flow
 from backend.engine.live import permitted
 from typing import Literal
-from . import witness
+from . import payments, witness
 
 ROOT = Path(__file__).parent
 v4 = production_app()
@@ -32,6 +32,7 @@ async def lifespan(app):
         with bridge.store.write() as db:
             db.exec_driver_sql("""CREATE TABLE IF NOT EXISTS lab(
                 run TEXT PRIMARY KEY REFERENCES runs(id), scenario TEXT, price INTEGER)""")
+        payments.install(bridge.store)
         witness.install(bridge)
         yield
 
@@ -91,7 +92,7 @@ def ledger(db, row):
     for op in db.exec_driver_sql("""SELECT o.*,p.body FROM operations o LEFT JOIN projections p
             ON p.op=o.id WHERE o.run=? AND cohort='original' ORDER BY o.rowid""",
             (row["id"],)).mappings():
-        paid = one(db, "SELECT tick FROM effects WHERE op=? AND stage='checkout'", op["id"])
+        paid = one(db, "SELECT tick FROM lab_payments WHERE op=?", op["id"])
         delivered = check(db, op, workflow).completed
         overdue = row["tick"]-op["accepted"] >= workflow.deadline_ticks
         status = ("DELIVERED" if delivered else "GHOST" if paid and overdue else
@@ -110,7 +111,24 @@ def state(req: Request, run: str):
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
         return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
+                    payments=payments.summary(db, run),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))
+
+
+class Replay(Contract):
+    request_key: Id
+
+
+@app.post("/v5/replay/{run}")
+def replay(req: Request, run: str, body: Replay):
+    user = session(req)
+    with req.app.state.engine.store.write() as db:
+        row = lab_row(db, user.room, run)
+        try:
+            op = payments.retry(db, row, body.request_key)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return dict(blocked=True, booking=op[:8], **payments.summary(db, run))
 
 
 app.mount("/", v4)

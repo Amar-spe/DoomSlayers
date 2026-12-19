@@ -92,3 +92,21 @@ def test_witness(lab, monkeypatch, mismatch):
     assert result["evidence"][0]["ticket"]=="Processing"
     assert result["evidence"][1]["ticket"]=="Available"
     assert all(lab.get(httpx.URL(url).path).status_code==404 for url in urls)
+
+
+def test_no_recharge_even_if_effect_is_missing(lab):
+    run = launch(lab)
+    url = "/v5/replay/"+run
+    assert lab.post(url,json={"requestKey":"before"}).status_code == 409
+    advance(lab, 4)
+    before = lab.post(url,json={"requestKey":"retry"}).json()
+    assert before["amount"]==20000 and before["prevented"]==1
+    assert lab.post(url,json={"requestKey":"retry"}).json()==before
+    with app.state.engine.store.write() as db:
+        db.exec_driver_sql("DELETE FROM effects WHERE stage='checkout'")
+    again = lab.post(url,json={"requestKey":"retry2"}).json()
+    assert again["prevented"]==2 and again["amount"]==20000
+    with app.state.engine.store.engine.connect() as db:
+        assert not db.exec_driver_sql("SELECT 1 FROM effects WHERE stage='checkout'").first()
+    lab.post("/api/session",json={})
+    assert lab.post(url,json={"requestKey":"other"}).status_code==404

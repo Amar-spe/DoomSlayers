@@ -31,6 +31,10 @@ async function refresh() {
 }
 function render(data) {
   el('run').hidden=false
+  const p=data.payments
+  el('charges').textContent=p.charges+' payments · ₹'+p.amount.toLocaleString('en-IN')
+  el('blocked').textContent=p.prevented+' duplicate attempts blocked'
+  el('replay').disabled=!p.charges
   el('source').textContent=data.evidence[0]?.source==='Olostep'?'External observations · Olostep':'Local snapshots only · No external verification'
   el('evidence').replaceChildren(...data.evidence.map(item=>{
     const card=document.createElement('article')
@@ -67,9 +71,19 @@ el('challenge').onsubmit=async event=>{
   try {
     const result=await api('/v5/start',{requestKey:crypto.randomUUID(),plannerMode:el('planner').value,externalMode:el('proof').value})
     run=result.runId
+    el("retryResult").textContent=""
     sessionStorage.setItem('phoenix.v5',run)
     await refresh()
   } catch(e) {el('notice').textContent=e.message}
   finally {button.disabled=false}
 }
 init().catch(e=>el('notice').textContent=e.message)
+el('replay').onclick=async ()=>{
+  el('replay').disabled=true
+  try{
+    const result=await api('/v5/replay/'+run,{requestKey:crypto.randomUUID()})
+    el('retryResult').textContent='Booking '+result.booking+' · duplicate rejected · ₹0 added'
+    await refresh()
+  }catch(e){el('retryResult').textContent=e.message}
+  finally{el('replay').disabled=false}
+}
