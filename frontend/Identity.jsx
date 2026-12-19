@@ -105,6 +105,7 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
             Continue as Guest
           </button>
         </form>
+        <a href="/v5" className="labLink">Ticket recovery lab →</a>
         <p className="note">
           <ShieldCheck />
           Guest sessions run in an isolated simulation.

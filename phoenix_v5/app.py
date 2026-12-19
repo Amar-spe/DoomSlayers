@@ -26,7 +26,7 @@ from backend.api.routes import session
 from backend.api.sessions import Sessions
 from backend.contracts import Contract, Id, StartRequest
 from backend.db import audit, one
-from backend.main import Boundary, production_app
+from backend.main import Boundary, console_app
 from backend.verification import check
 from backend.db import flow
 from backend.engine.live import permitted
@@ -34,13 +34,14 @@ from typing import Literal
 from . import impact, payments, witness
 
 ROOT = Path(__file__).parent
-v4 = production_app()
+v4 = console_app()
 
 
 @asynccontextmanager
 async def lifespan(app):
-    os.environ["PHOENIX_SIM_DB"] = os.getenv("V5_SIM_DB", "phoenix-v5.sqlite")
-    app.state.sessions = v4.state.sessions = Sessions(os.getenv("V5_SESSION_DB", "sessions-v5.sqlite"))
+    if os.getenv("V5_SIM_DB"):
+        os.environ["PHOENIX_SIM_DB"] = os.environ["V5_SIM_DB"]
+    app.state.sessions = v4.state.sessions = Sessions(os.getenv("V5_SESSION_DB", os.getenv("PHOENIX_SESSION_DB", "phoenix_sessions.sqlite")))
     async with v4.router.lifespan_context(v4):
         bridge = app.state.engine = v4.state.engine
         with bridge.store.write() as db:

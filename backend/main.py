@@ -106,7 +106,7 @@ def health():
 create_app()
 
 
-def production_app():
+def console_app():
     """Serve the built React application and the API from one origin."""
     from pathlib import Path
     from fastapi.staticfiles import StaticFiles
@@ -116,3 +116,8 @@ def production_app():
         raise RuntimeError("Build the frontend first with npm --prefix frontend run build")
     app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
     return app
+
+
+def production_app():
+    from phoenix_v5.app import app as integrated
+    return integrated

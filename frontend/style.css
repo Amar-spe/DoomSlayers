@@ -782,3 +782,4 @@ pre {
 @keyframes enter-console{0%,35%{transform:translateY(5vh);opacity:.2}to{transform:none;opacity:1}}
 @media(max-width:789px){.login .glass{margin:clamp(90px,17vh,165px) 0 0;justify-self:center;width:min(90vw,415px);padding:24px}.login .glass h1{font-size:34px}.login .emblem{width:44px;height:44px;margin-bottom:4px}.login .emblem svg{width:33px}.login{min-height:max(720px,100dvh)}}
 @media(prefers-reduced-motion:reduce){.leaving-login{display:none}.login header .icon svg{animation:none}}
+.labLink{display:inline-block;color:#ee9166;font-weight:600;padding:10px 12px;text-decoration:underline;text-underline-offset:4px}

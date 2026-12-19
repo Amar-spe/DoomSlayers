@@ -281,6 +281,7 @@ export function Dashboard({
         <Play />
         Start simulation
       </button>
+      <a href="/v5" className="labLink">Ticket recovery lab →</a>
     </div>
   )
   const workspace = (mode) => (

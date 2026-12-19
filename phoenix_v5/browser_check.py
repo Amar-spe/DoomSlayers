@@ -1,4 +1,5 @@
 """Run against a local offline v5 server with python -m phoenix_v5.browser_check."""
+import os
 import json
 from playwright.sync_api import sync_playwright, expect
 
@@ -7,7 +8,8 @@ with sync_playwright() as playwright:
     page = browser.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto("http://127.0.0.1:8055/v5")
+    page.goto(os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8055"))
+    page.locator('a[href="/v5"]').first.click()
     page.wait_for_load_state("networkidle")
     page.locator("#challenge button").click()
     page.locator("#replay").click(timeout=15000)
