@@ -6,19 +6,20 @@ import threading
 import time
 
 import uvicorn
-from fastapi.staticfiles import StaticFiles
+
 from playwright.sync_api import sync_playwright
-from backend.main import app
+from backend.main import production_app
 
 
 def main():
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
-        sock.bind(("127.0.0.1", 8000))
+        sock.bind(("127.0.0.1", 0))
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         os.environ.update(PHOENIX_SESSION_DB=tmp + "/session.sqlite",
                           PHOENIX_SIM_DB=tmp + "/engine.sqlite")
-        os.environ.pop("PUBLIC_ORIGIN", None)
-        app.mount("/", StaticFiles(directory="frontend/dist", html=True))
+        os.environ["PUBLIC_ORIGIN"] = origin
+        os.environ["PHOENIX_LOCAL_PORT"] = str(sock.getsockname()[1])
+        app = production_app()
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()

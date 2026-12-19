@@ -66,3 +66,39 @@ For a browser smoke test, install the optional Python playwright package and
 Chrome, build the frontend, and leave local port 8000 free. Run
 `python -m tests.e2e.browser_smoke` from the root. It uses temporary databases
 and checks food delivery recovery through the built dashboard.
+
+## Running the integrated application locally
+
+Use Python 3.12 and Node 22.12 or newer in the 22.x line. From the repository root in PowerShell, install dependencies and build the dashboard.
+
+```powershell
+py -3.12 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+```
+
+The production build runs on one local origin with a single simulation scheduler.
+
+```powershell
+$env:PUBLIC_ORIGIN = 'http://127.0.0.1:8011'
+$env:PHOENIX_LOCAL_PORT = '8011'
+.venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8011 --workers 1
+```
+
+Open http://127.0.0.1:8011 and continue as a guest. The app uses synthetic fixtures and local SQLite storage. Live provider calls are disabled. Keep credentials out of source control.
+
+For development, use two fresh terminals with PUBLIC_ORIGIN unset. Run the API with ` .venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1` and the UI with `npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort`. If both builds run concurrently, set distinct PHOENIX_SIM_DB and PHOENIX_SESSION_DB file paths for each backend.
+
+### Checks
+
+```powershell
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe -m pytest tests/simulation/integration_check.py -q
+npm.cmd --prefix frontend test
+.venv/Scripts/python.exe -m pip install playwright
+$env:PYTHONPATH = $pwd.Path
+.venv/Scripts/python.exe tests/e2e/browser_smoke.py
+```
+
+The browser check requires Chrome and a built dashboard. It uses a temporary database and a free loopback port.

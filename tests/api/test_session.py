@@ -81,3 +81,17 @@ def test_operator(api, monkeypatch):
             assert current == room and action == "approve" and data["decision"] == "DENY"
             assert "credential" not in data
     asyncio.run(check())
+
+
+def test_explicit_loopback_port(api, monkeypatch):
+    async def check():
+        async with api:
+            origin = "http://127.0.0.1:8011"
+            monkeypatch.setenv("PUBLIC_ORIGIN", origin)
+            monkeypatch.setenv("PHOENIX_LOCAL_PORT", "8011")
+            for other in ("http://127.0.0.1:8012", "http://localhost:8000", "http://example.com:8011"):
+                assert (await api.post("/api/session", json={}, headers={"Origin": other})).status_code == 403
+            assert (await api.post("/api/session", json={}, headers={"Origin": origin})).status_code == 200
+            monkeypatch.delenv("PHOENIX_LOCAL_PORT")
+            assert (await api.post("/api/session", json={}, headers={"Origin": origin})).status_code == 403
+    asyncio.run(check())

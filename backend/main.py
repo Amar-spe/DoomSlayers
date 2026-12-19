@@ -30,6 +30,9 @@ class Boundary:
         headers = Headers(scope=scope)
         configured = os.getenv("PUBLIC_ORIGIN")
         local = {f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (5173, 8000)}
+        port = os.getenv("PHOENIX_LOCAL_PORT", "")
+        if configured and port.isascii() and port.isdigit() and len(port) <= 5 and 1 <= int(port) <= 65535:
+            local.add(f"http://127.0.0.1:{int(port)}")
         origin = headers.get("origin", "")
         if (len(headers.getlist("origin")) != 1 or (configured and origin != configured)
                 or not (origin in local or (origin == configured and origin.startswith("https://")))):
@@ -77,3 +80,15 @@ def health():
 
 # Install the verified offline runtime once, with a single scheduler.
 create_app()
+
+
+def production_app():
+    """Serve the built React application and the API from one origin."""
+    from pathlib import Path
+    from fastapi.staticfiles import StaticFiles
+
+    dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    if not (dist / "index.html").is_file():
+        raise RuntimeError("Build the frontend first with npm --prefix frontend run build")
+    app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
+    return app
