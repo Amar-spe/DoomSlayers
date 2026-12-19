@@ -166,6 +166,12 @@ export function Dashboard({
   const current =
     services.find((s) => s.serviceId === state?.serviceId) || services[0]
   const verification = state?.verification
+  const proofLabel = state?.externalMode === 'LIVE'
+    ? ({
+        VERIFIED: 'Olostep verified',
+        INCOMPLETE: 'Olostep proof incomplete',
+      }[verification?.externalStatus] ?? 'Olostep selected')
+    : 'Local verification'
   const runs = state?.runs || []
   const incident = runs.filter((r) =>
     [
@@ -426,7 +432,7 @@ export function Dashboard({
             <div>
               <small>
                 <i />
-                {status} · External proof off
+                {status}{status === 'Connected' && run ? ' · ' + proofLabel : ''}
               </small>
               <h1>
                 {page === 'Overview'
