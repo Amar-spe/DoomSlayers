@@ -23,6 +23,9 @@ def digest(value):
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS benchmarks(
+ room TEXT, request_key TEXT, body_hash TEXT, result TEXT, PRIMARY KEY(room,request_key)
+);
 CREATE TABLE IF NOT EXISTS controls(room TEXT PRIMARY KEY, mode TEXT, epoch INTEGER);
 CREATE TABLE IF NOT EXISTS requests(room TEXT, key TEXT, body_hash TEXT, response TEXT, PRIMARY KEY(room,key));
 CREATE TABLE IF NOT EXISTS pending(run TEXT PRIMARY KEY, decision TEXT);

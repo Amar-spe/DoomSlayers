@@ -2,6 +2,7 @@
 import asyncio
 import json
 from time import time
+from secrets import randbits
 
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
@@ -59,6 +60,9 @@ class Engine:
         if action == "register":
             item, version = self.store.register(room, data)
             return dict(service=item.model_dump(by_alias=True), descriptorVersion=version)
+        if action == "benchmarks":
+            from backend.benchmark import reports
+            return reports(self.store, room)
         if action == "operations":
             return dict(operationId=self.store.submit(room, data))
         if action in {"start", "approve"} or (action == "control" and data is not None):
@@ -77,8 +81,6 @@ class Engine:
             if action == "incidents":
                 return [dict(runId=r.id, serviceId=r.service, status=r.status) for r in db.exec_driver_sql(
                     "SELECT id,service,status FROM runs WHERE room=? ORDER BY rowid DESC LIMIT 32", (room,))]
-            if action == "benchmarks":
-                return []
             if action == "resilience":
                 return dict(liveEnabled=False, control=latch(db, room))
             if action not in {"state", "report"}:
@@ -113,7 +115,7 @@ class Engine:
                           WHERE p.run=? AND a.id=? AND a.status='PENDING'""", row["id"], data["approval_id"])
             if (not pending or data["decision"] not in {"APPROVE", "DENY"}
                     or (data["service_id"], data["expected_revision"], data["expected_control_epoch"])
-                    != (row["service"], row["revision"], epoch)):
+                    != (row["service"], row["revision"], row["epoch"])):
                 raise ValueError("Invalid approval")
             d = Decision.model_validate_json(pending["decision"])
             allow = data["decision"] == "APPROVE"
@@ -129,7 +131,14 @@ class Engine:
             if old["body_hash"] != hashed:
                 raise ValueError("Request conflict")
             return json.loads(old["response"])
-        if action == "control":
+        if action == "control" and data.get("run_id"):
+            run = data["run_id"]
+            row = scoped(db, room, run)
+            if row["epoch"] != data["expected_control_epoch"]:
+                raise ValueError("Stale epoch")
+            control(self.store, room, run, data["mode"])
+            result = dict(mode=data["mode"], controlEpoch=row["epoch"]+1)
+        elif action == "control":
             mode = data["mode"]
             if (data["expected_control_epoch"] != epoch or mode not in {"NORMAL", "STOP", "SAFE"}
                     or (current["mode"] == "STOP" and mode == "SAFE")):
@@ -147,7 +156,7 @@ class Engine:
             run = self.store.start(room, item, data.workflow_id)
             db.exec_driver_sql("UPDATE runs SET epoch=? WHERE id=?", (epoch, run))
             seed(self.store, room, run)
-            inject(self.store, room, run, data.scenario_id)
+            inject(self.store, room, run, data.scenario_id, randbits(32))
             result = dict(runId=run, serviceId=data.service_id, revision=scoped(db, room, run)["revision"])
         db.exec_driver_sql("INSERT INTO requests VALUES(?,?,?,?)", (room, key, hashed, json.dumps(result)))
         return result

@@ -22,3 +22,18 @@ def test_matched(tmp_path, scenario):
     if scenario in {"restrictedRepair", "missingEffect"}:
         assert not candidate["verified"]
     assert not list(tmp_path.iterdir())
+
+
+def test_scoped_results_survive_restart(tmp_path):
+    from backend.benchmark import record, reports
+    from backend.db import Store
+
+    path = tmp_path / "state.sqlite"
+    store = Store(path)
+    result = asyncio.run(record(store, "room", "key", "ticket", "queueBlocked", directory=tmp_path))
+    restarted = Store(path)
+    assert reports(restarted, "room") == [result]
+    assert reports(restarted, "other") == []
+    assert asyncio.run(record(restarted, "room", "key", "ticket", "queueBlocked")) == result
+    with pytest.raises(ValueError):
+        asyncio.run(record(restarted, "room", "key", "ticket", "missingEffect"))

@@ -105,3 +105,41 @@ async def compare(service, scenario, seed_value=0, *, directory=None):
                 source.close()
             report[name] = await _trial(path, run, name == "baseline")
         return report
+
+
+def reports(store, room):
+    import json
+    with store.engine.connect() as db:
+        results = db.exec_driver_sql("""SELECT result FROM benchmarks WHERE room=?
+                                     ORDER BY rowid DESC LIMIT 8""", (room,)).scalars()
+        return [json.loads(value) for value in results]
+
+
+async def record(store, room, key, service, scenario, seed_value=0, *, directory=None):
+    """Run one bounded offline comparison. Only its measured summary enters the room."""
+    import json
+    from backend.db import digest, one
+    from backend.sim.fixtures import SCENARIOS
+
+    if (scenario not in SCENARIOS or type(key) is not str or not 1 <= len(key) <= 96
+            or type(seed_value) is not int or not 0 <= seed_value <= 2**31-1):
+        raise ValueError("Invalid trial")
+    fingerprint = digest([service, scenario, seed_value])
+    with store.engine.connect() as db:
+        prior = one(db, "SELECT * FROM benchmarks WHERE room=? AND request_key=?", room, key)
+        if prior:
+            if prior["body_hash"] != fingerprint:
+                raise ValueError("Benchmark conflict")
+            return json.loads(prior["result"])
+    result = await compare(service, scenario, seed_value, directory=directory)
+    result["scenarioId"] = scenario
+    with store.write() as db:
+        db.exec_driver_sql("INSERT OR IGNORE INTO benchmarks VALUES(?,?,?,?)",
+                           (room, key, fingerprint, json.dumps(result)))
+        row = one(db, "SELECT * FROM benchmarks WHERE room=? AND request_key=?", room, key)
+        if row["body_hash"] != fingerprint:
+            raise ValueError("Benchmark conflict")
+        db.exec_driver_sql("""DELETE FROM benchmarks WHERE room=? AND rowid NOT IN
+                           (SELECT rowid FROM benchmarks WHERE room=? ORDER BY rowid DESC LIMIT 8)""",
+                           (room, room))
+        return json.loads(row["result"])
