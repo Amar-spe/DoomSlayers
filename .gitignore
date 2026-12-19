@@ -3,3 +3,9 @@ dist/
 .env*
 .dev.vars*
 .wrangler/
+.deps/
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+*.db*

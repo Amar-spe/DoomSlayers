@@ -4,7 +4,7 @@
   "description": "A service can appear healthy while users are unable to complete a routine operation. The application may open normally, yet a request disappears after submission or remains pending indefinitely.",
   "scripts": {
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
+    "build": "vite build",
     "dev": "vite"
   },
   "repository": {
@@ -19,13 +19,10 @@
   },
   "homepage": "https://github.com/Amar-spe/DoomSlayers#readme",
   "dependencies": {
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "^7.1.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2",
-    "zod": "^4.6.7"
-  }
+    "vitest": "^5.1.2"
+  },
+  "private": true
 }

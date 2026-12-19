@@ -33,3 +33,11 @@ Keep all changes within the simulation.
 | Test service | Docker Compose with FastAPI or Express |
 | Service monitoring | Prometheus, Grafana or OpenTelemetry |
 | Agent workflow | LangGraph or a custom agent runtime |
+
+## Phoenix v4 development
+
+Use Python 3.11 or 3.12 in an isolated environment. From the repository root run
+`python -m pip install -r backend/requirements.txt`, then `python -m pytest tests/api`.
+Start `python -m uvicorn backend.main:app --workers 1`. In a second terminal
+run `cd frontend`, `npm ci` and `npm run dev`. Vite proxies /api to port 8000.
+The health endpoint reports API availability separately from engine readiness.
