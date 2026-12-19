@@ -15,3 +15,9 @@ $env:PHOENIX_LOCAL_PORT = '8055'
 Open http://127.0.0.1:8055/v5 for the lab or / for the original dashboard. This server has its own phoenix-v5.sqlite and sessions-v5.sqlite files. Use the same host for both views. Browsers share cookies across ports, so use a separate browser profile when running another v4 server concurrently.
 
 The incident is synthetic. Each run uses four original bookings priced at INR 5,000 each. A ghost is a paid booking past its workflow deadline with incomplete business evidence. The scheduler and independent verifier run as in v4. Tests run with python -m pytest phoenix_v5/tests tests -q.
+
+## Customer witness
+
+The default local view compares a persisted pre-repair snapshot to the current customer projection. Local cards never claim external verification. For a live run, use the v4 presenter login at / before opening /v5. Set PHOENIX_LIVE, PRESENTER_SECRET, OLOSTEP_API_KEY and PHOENIX_PROOF_ORIGIN per the original README. Only expose the short-lived /proof/ route on the proof host. Use a dedicated synthetic environment. No external deployment is performed by the lab.
+
+A paid live incident checks the affected booking before repair, the same booking after repair and a fresh journey. V5_SECOND_COUNTRY optionally adds a fourth fresh-page fetch with a two-letter uppercase country code. The proof page shows a synthetic concert booking with payment and delivery status and a per-fetch marker. The extractor checks all visible fields and the marker. An unavailable or contradictory result prevents verified closure. The dashboard links to hosted screenshots only when the API supplies a valid HTTPS Olostep subdomain URL. No screenshots are fabricated. External requests share the v4 provider limits and require explicit selection. See [Olostep Scrapes](https://docs.olostep.com/features/scrapes).

@@ -45,3 +45,50 @@ def test_detect_and_recover(lab):
     assert all(o["status"] == "DELIVERED" for o in result["orders"])
     lab.post("/api/session", json={})
     assert lab.get(url).status_code == 404
+
+
+def test_guest_denied(lab):
+    assert lab.post("/v5/start", json={"requestKey":"x", "externalMode":"LIVE"}).status_code == 403
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_witness(lab, monkeypatch, mismatch):
+    import httpx
+    import json
+    import re
+    from html import unescape
+
+    monkeypatch.setenv("PHOENIX_LIVE", "1")
+    monkeypatch.setenv("PRESENTER_SECRET", "fixture")
+    monkeypatch.setenv("OLOSTEP_API_KEY", "mock-value")
+    monkeypatch.setenv("PHOENIX_PROOF_ORIGIN", "https://proof.example.org")
+    monkeypatch.setenv("V5_SECOND_COUNTRY", "IN")
+    lab.post("/api/session", json={"credential":"fixture"})
+    urls = []
+    real = httpx.AsyncClient.send
+
+    async def fake(client, request, **kwargs):
+        if request.url.host == "proof.example.org":
+            return await real(client, request, **kwargs)
+        assert request.url.host == "api.olostep.com"
+        payload = json.loads(request.content)
+        urls.append(payload["url_to_scrape"])
+        assert "screenshot" in payload["formats"]
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as reader:
+            page = await reader.get(urls[-1])
+        assert page.status_code == 200
+        text = unescape(re.sub("<[^>]+>", " ", page.text))
+        if mismatch and len(urls)==3:
+            text = text.replace("Available", "Processing")
+        return httpx.Response(200, request=request, json={"id": "receipt"+str(len(urls)),
+            "result": {"markdown_content": text, "screenshot_hosted_url":"https://cdn.olostep.com/sample"}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", fake)
+    run = launch(lab, externalMode="LIVE")
+    advance(lab, 30)
+    result = lab.get("/v5/state/"+run).json()
+    assert result["status"] == ("PARTIAL" if mismatch else "RESOLVED")
+    assert len(urls)==(3 if mismatch else 4)
+    assert result["evidence"][0]["ticket"]=="Processing"
+    assert result["evidence"][1]["ticket"]=="Available"
+    assert all(lab.get(httpx.URL(url).path).status_code==404 for url in urls)

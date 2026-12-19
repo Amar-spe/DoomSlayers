@@ -6,12 +6,15 @@ async function api(path, body) {
   return res.json()
 }
 async function init() {
-  try { await api('/api/session') }
+  let user
+  try { user=await api('/api/session') }
   catch(e) {
     if(e.code !== 401) throw e
-    await api('/api/session', {})
+    user=await api('/api/session', {})
     run = null
   }
+  if(user.providers?.gemini) el('planner').add(new Option('Gemini · paid','LLM'))
+  if(user.providers?.olostep) el('proof').add(new Option('Require Olostep · paid','LIVE'))
   await refresh()
 }
 let timer
@@ -28,6 +31,31 @@ async function refresh() {
 }
 function render(data) {
   el('run').hidden=false
+  el('source').textContent=data.evidence[0]?.source==='Olostep'?'External observations · Olostep':'Local snapshots only · No external verification'
+  el('evidence').replaceChildren(...data.evidence.map(item=>{
+    const card=document.createElement('article')
+    const title=document.createElement('small')
+    title.textContent=item.purpose.replaceAll('_',' ')+' · '+item.source
+    const state=document.createElement('b')
+    state.textContent=item.ticket || item.status
+    state.className=item.ticket==='Available'?'good':'warn'
+    card.append(title,state)
+    if(item.reference) card.append('Booking '+item.reference+' · '+item.payment)
+    if(item.receiptId) {
+      const line=document.createElement('p')
+      line.textContent=item.receiptId+' · '+item.latencyMs+' ms · '+item.country
+      card.append(line)
+    }
+    if(item.screenshot){
+      const link=document.createElement('a')
+      link.href=item.screenshot
+      link.target='_blank'
+      link.rel='noopener noreferrer'
+      link.textContent='View Olostep screenshot ↗'
+      card.append(link)
+    }
+    return card
+  }))
   el('phase').textContent=data.status+' · TICK '+data.tick
   el('notice').textContent=data.ghosts+' overdue paid bookings without a verified ticket'
   el('orders').innerHTML=data.orders.map(o=>`<article><small>BOOKING · ${o.id.slice(0,8)}</small><b class="${o.status==='DELIVERED'?'good':'warn'}">${o.status}</b>${o.paid?'₹5,000 paid':'Awaiting checkout'}<br><small>${o.age} ticks since booking</small></article>`).join('')
@@ -37,7 +65,7 @@ el('challenge').onsubmit=async event=>{
   const button=event.submitter
   button.disabled=true
   try {
-    const result=await api('/v5/start',{requestKey:crypto.randomUUID()})
+    const result=await api('/v5/start',{requestKey:crypto.randomUUID(),plannerMode:el('planner').value,externalMode:el('proof').value})
     run=result.runId
     sessionStorage.setItem('phoenix.v5',run)
     await refresh()

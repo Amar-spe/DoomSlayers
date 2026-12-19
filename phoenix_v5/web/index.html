@@ -7,11 +7,17 @@
 <p class="tag">CUSTOMER RECOVERY LAB &nbsp; / &nbsp; SYNTHETIC DEMO</p>
 <h1>Payment accepted.<br><em>Where’s my ticket?</em></h1>
 <p>Follow four concert bookings from payment to delivery. Each synthetic ticket costs ₹5,000.</p>
-<form id="challenge"><button>Start ticket incident →</button></form>
+<form id="challenge">
+<select id="planner" aria-label="Planner"><option value="FIXTURE">Offline planner</option></select>
+<select id="proof" aria-label="Witness"><option value="OFF">Local evidence</option></select>
+<button>Start ticket incident →</button></form>
 <p id="notice" role="status"></p>
 <section id="run" hidden>
 <div class="heading"><h2>Customer ledger</h2><span id="phase"></span></div>
 <div id="orders" class="grid"></div>
+<h2>Customer witness</h2>
+<p id="source">Local snapshots are not independent provider proof.</p>
+<div id="evidence" class="grid"></div>
 </section>
 </main>
 <script type="module" src="/v5/assets/lab.js"></script></html>

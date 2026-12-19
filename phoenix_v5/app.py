@@ -15,6 +15,9 @@ from backend.db import audit, one
 from backend.main import Boundary, production_app
 from backend.verification import check
 from backend.db import flow
+from backend.engine.live import permitted
+from typing import Literal
+from . import witness
 
 ROOT = Path(__file__).parent
 v4 = production_app()
@@ -29,6 +32,7 @@ async def lifespan(app):
         with bridge.store.write() as db:
             db.exec_driver_sql("""CREATE TABLE IF NOT EXISTS lab(
                 run TEXT PRIMARY KEY REFERENCES runs(id), scenario TEXT, price INTEGER)""")
+        witness.install(bridge)
         yield
 
 
@@ -44,6 +48,8 @@ def dashboard():
 
 class Challenge(Contract):
     request_key: Id
+    planner_mode: Literal["FIXTURE", "LLM"] = "FIXTURE"
+    external_mode: Literal["OFF", "LIVE"] = "OFF"
 
 
 def lab_row(db, room, run):
@@ -61,7 +67,9 @@ async def start(req: Request, body: Challenge):
     scenario = "queueBlocked"
     key = "v5." + sha256(body.request_key.encode()).hexdigest()
     data = StartRequest(service_id="ticket", workflow_id="book", request_key=key,
-                        scenario_id="normal", planner_mode="FIXTURE", external_mode="OFF")
+                        scenario_id="normal", planner_mode=body.planner_mode, external_mode=body.external_mode)
+    if not permitted(user.presenter, data):
+        raise HTTPException(403, "Presenter configuration required")
     async with engine.lock:
         with engine.store.write() as db:
             try:
@@ -101,7 +109,7 @@ def state(req: Request, run: str):
         db.exec_driver_sql("BEGIN")
         row = lab_row(db, user.room, run)
         orders = ledger(db, row)
-        return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders,
+        return dict(runId=run, tick=row["tick"], status=row["status"], orders=orders, evidence=witness.history(db, row),
                     ghosts=sum(o["status"] == "GHOST" for o in orders))
 
 
