@@ -108,6 +108,8 @@ def enqueue(db, row, request, cohort):
         return prior["id"]
     if not row["active"] or row["mode"] != "NORMAL" or row["revision"] != request.expected_revision:
         raise ValueError("Inactive or stale request")
+    if one(db, "SELECT count(*) n FROM operations WHERE run=?", row["id"])["n"] >= 32:
+        raise ValueError("Run operation limit reached")
     workflow = flow(row)
     if set(request.input) != set(workflow.input_fields):
         raise ValueError("Invalid input fields")
