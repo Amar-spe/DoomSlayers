@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phoenix · Concert control</title><link rel="stylesheet" href="/v5/assets/style.css">
+<style>article{margin:12px 0}button:disabled{opacity:.45;cursor:default}#qr{background:white;padding:8px;width:125px;float:right;margin-left:12px}#log{max-height:330px;overflow:auto;overflow-wrap:anywhere}#log p{margin:7px 0;font:14px/1.6 monospace}#links{overflow:auto}#faults{display:flex;gap:8px;flex-wrap:wrap}#faults button{font-size:14px;padding:10px}#status{color:#7de3b8}label{display:block;margin:10px 0}h1{font-size:clamp(34px,6vw,70px)}#orders p{border-bottom:1px solid #304151;padding:8px 0}a{margin-right:10px}</style>
+<header><strong>◈ PHOENIX / 06</strong><nav><a href="/">Console</a><a href="/v5">V5 lab</a></nav></header>
+<main><p class="tag">LIVE LOCAL SERVICES · SANDBOX PAYMENTS</p>
+<h1>Can fans get <em>their tickets?</em></h1>
+<p>A Chrome customer buys a ticket every five seconds after the previous check. Wait for a healthy booking, introduce one fault and follow the recovery. Each concert runs one challenge.</p>
+<article id="startBox"><label><input type="checkbox" id="ai" disabled> Gemini planner · paid when enabled</label>
+<label><input type="checkbox" id="external" disabled> Require Olostep proof · paid when enabled</label>
+<p id="config"></p><button id="start" disabled>Start concert</button></article>
+<p id="error" class="warn" role="alert"></p>
+<section id="live" hidden>
+<article id="links"><img id="qr" alt="Concert booking QR"><small>01 / BOX OFFICE</small><h2 id="status"></h2>
+<a id="shop" target="_blank" rel="noopener">Book as a fan ↗</a><span id="scope"></span><p id="mode"></p></article>
+<div class="grid" id="metrics"></div>
+<article><small>02 / JUDGE CONTROLS</small><p id="instruction"></p>
+<div id="faults"><button data-id="pause">Stop worker</button><button data-id="block">Block queue</button><button data-id="freeze">Freeze cache</button><button data-id="delay">Slow status API</button><button data-id="conflict">Payment conflict</button><button data-id="api">Status API error</button><button data-id="view">Hide ticket</button><button data-id="database">Defer database writes</button><button data-id="dependency">Issuer outage</button><button data-id="blind">Surprise me</button></div></article>
+<h2>Investigation</h2><article id="log" aria-live="polite"></article>
+<h2>Customer evidence</h2><div class="grid" id="proof"></div>
+<h2>Latest bookings</h2><article id="orders"></article>
+<button id="download">Download snapshot</button> <button id="close">Close concert</button></section></main>
+<script>
+const el=id=>document.getElementById(id)
+let timer,last
+async function api(url,body){
+ const res=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const d=await res.json()
+ if(!res.ok) throw Object.assign(Error(d.detail||'Request failed'),{status:res.status})
+ return d
+}
+function card(label,value,note){
+ const a=document.createElement('article'), b=document.createElement('b'), s=document.createElement('small')
+ s.textContent=label;b.textContent=value;a.append(s,b,note);return a
+}
+function render(d){
+ el('startBox').hidden=true;el('live').hidden=false
+ if(last?.room!==d.room){el('qr').src='/v6/qr';el('shop').href='/v6/shop/'+d.room}
+ last=d
+ el('scope').textContent=['localhost','127.0.0.1'].includes(location.hostname)?'Local QR · opens on this computer only':'Scan to book a sandbox ticket'
+ el('status').textContent=d.status
+ el('mode').textContent=(d.ai?'Gemini':'Local rules')+' · '+(d.external?'Olostep required':'Local evidence only')+' · '+d.duplicatesBlocked+' duplicate attempts blocked'
+ el('metrics').replaceChildren(card('WORKER',d.heartbeat?'Online':'No signal','Redis heartbeat'),card('BACKLOG',d.backlog,'Unfinished stream jobs'),card('BROWSER',d.probes,'Test bookings'),card('VERIFICATION',d.fresh+'/3','Fresh journeys'))
+ el('instruction').textContent=d.reveal?'Fault revealed · '+d.reveal:d.canInject?'Choose a fault now. The planner sees only measured symptoms.':'Watching the checkout. Controls unlock after a healthy journey and allow one fault per concert.'
+ document.querySelectorAll('#faults button').forEach(b=>b.disabled=!d.canInject)
+ el('log').replaceChildren(...d.events.slice(-40).reverse().map(e=>{const p=document.createElement('p');p.textContent=e.seconds+'s · '+e.text;return p}))
+ el('proof').replaceChildren(...d.evidence.map(e=>{
+ const a=card(e.purpose+' · '+e.source,e.ticket,e.reference+' · '+e.payment+' '+(e.receiptId||'')+' '+(e.country||''))
+ if(e.screenshot){const link=document.createElement('a');link.href=e.screenshot;link.textContent=' Screenshot ↗';link.target='_blank';link.rel='noopener';a.append(link)}
+ return a
+ }))
+ el('orders').replaceChildren(...d.orders.slice(-8).reverse().map(o=>{const p=document.createElement('p');p.textContent=o.kind+' · '+o.reference+' · Ledger '+(o.issued?'issued':'waiting')+' · Customer '+(o.visible?'sees ticket':'waiting');return p}))
+}
+async function refresh(){
+ clearTimeout(timer)
+ try{render(await api('/v6/state'));el('error').textContent='';timer=setTimeout(refresh,2000)}
+ catch(e){if(e.status===404){el('live').hidden=true;el('startBox').hidden=false}else el('error').textContent=e.message}
+}
+async function act(path,body={}){
+ clearTimeout(timer)
+ try{await api('/v6/'+path,body);await refresh()}catch(e){el('error').textContent=e.message}
+}
+el('start').onclick=()=>act('start',{ai:el('ai').checked,external:el('external').checked})
+el('close').onclick=()=>act('close')
+el('faults').onclick=e=>{if(e.target.dataset.id)act('fault/'+e.target.dataset.id)}
+el('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,room:undefined},null,2)],{type:'application/json'}));a.download='phoenix-concert.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function init(){
+ let u
+ try{u=await api('/api/session')}catch(e){if(e.status!==401)throw e;u=await api('/api/session',{})}
+ el('ai').disabled=!u.providers?.gemini;el('external').disabled=!u.providers?.olostep
+ el('config').textContent='Defaults to local rules and local proof. Paid options require a configured presenter session.'
+ await refresh();el('start').disabled=false
+}
+init().catch(e=>el('error').textContent=e.message)
+</script></html>

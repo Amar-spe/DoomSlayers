@@ -51,7 +51,11 @@ async def lifespan(app):
         payments.install(bridge.store)
         impact.install(bridge.store)
         witness.install(bridge)
-        yield
+        try:
+            yield
+        finally:
+            from phoenix_v6.routes import shutdown
+            await asyncio.to_thread(shutdown)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -225,4 +229,6 @@ def benchmark(req: Request, run: str):
         return result
 
 
+from phoenix_v6.routes import router
+app.include_router(router)
 app.mount("/", v4)

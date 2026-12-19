@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midnight Sessions · Box office</title><link rel="stylesheet" href="/v5/assets/style.css">
+<style>main{max-width:640px}#ref{overflow-wrap:anywhere}article{margin:20px 0}#ticket{font-size:32px}</style>
+<main><p class="tag">PHOENIX PRESENTS &nbsp; / &nbsp; SANDBOX</p>
+<h1>Midnight<br><em>Sessions</em></h1><p>One night · The Assembly Hall · General admission</p>
+<article><small>ONE CONCERT TICKET</small><b>₹5,000</b><p>Sandbox payment only. No card or real money involved.</p>
+<button id="pay">Pay ₹5,000 · sandbox</button><p id="notice" role="status"></p></article>
+<article id="pass" hidden><small>BOOKING</small><p id="ref"></p>Payment <strong id="payment"></strong>
+<p>Ticket <b id="ticket"></b></p>Last status request · <span id="latency"></span> ms</article></main>
+<script>
+const el=id=>document.getElementById(id), path=location.pathname
+const probe=new URLSearchParams(location.search).has('probe')
+let ref=sessionStorage.getItem(path)
+async function read(){
+  try{
+    const t=performance.now(), res=await fetch(path+'/'+ref)
+    if(!res.ok && res.status!==503) throw Error('Booking unavailable. Check the concert session.')
+    const data=await res.json()
+    if(data.hide) data.ticket='Processing'
+    el('pass').hidden=false
+    el('ref').textContent=ref
+    el('payment').textContent=data.payment
+    el('ticket').textContent=data.ticket
+    el('ticket').className=data.ticket==='Available'?'good':'warn'
+    el('latency').textContent=Math.round(performance.now()-t)
+    if(data.ticket!=='Available') setTimeout(read,500)
+  }catch(e){el('notice').textContent=e.message}
+}
+el('pay').onclick=async()=>{
+  el('pay').disabled=true
+  ref=ref||crypto.randomUUID().replaceAll('-','')
+  try{
+    const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref})})
+    if(!response.ok) throw Error('Sandbox unavailable')
+    const {added}=await response.json()
+    sessionStorage.setItem(path,ref)
+    el('pay').textContent='Try duplicate charge'
+    el('notice').textContent=added?'Sandbox payment recorded':'Duplicate rejected · ₹0 added'
+    if(added || el('pass').hidden) await read()
+  }catch(e){el('notice').textContent=e.message}
+  finally{el('pay').disabled=false}
+}
+if(probe && performance.getEntriesByType('navigation')[0].type!=='reload') ref=null
+if(ref){el('pay').textContent='Try duplicate charge';read()}
+</script></html>

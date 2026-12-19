@@ -1,4 +1,7 @@
 # DoomSlayers
+
+[Integrated console, v5 ticket lab and v6 live concert setup](phoenix_v6/README.md)
+
 # Self-Healing
 ### Restoring a failing service and verifying recovery
 
@@ -38,7 +41,7 @@ Keep all changes within the simulation.
 
 Use Python 3.11 or 3.12 in an isolated environment. From the repository root run
 `python -m pip install -r backend/requirements.txt`, then `python -m pytest tests/api`.
-Start `python -m uvicorn backend.main:app --workers 1`. In a second terminal
+For both labs, build the frontend first. Start `python -m uvicorn backend.main:production_app --factory --workers 1`. In a second terminal
 run `cd frontend`, `npm ci` and `npm run dev`. Vite proxies /api to port 8000.
 The health endpoint reports API availability separately from engine readiness.
 
@@ -107,7 +110,7 @@ Gemini receives synthetic facts and a narrow action list. The engine binds the t
 
 Per-provider hourly limits are 12 attempts per room and 60 per database. Three failures in one minute pause that provider. A run permits at most eight model and four external attempts. Unknown outcomes remain charged. Run the network-mocked checks with `python -m pytest tests/simulation/test_live.py -q`.
 
-For development, use two fresh terminals with PUBLIC_ORIGIN unset. Run the API with ` .venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1` and the UI with `npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort`. If both builds run concurrently, set distinct PHOENIX_SIM_DB and PHOENIX_SESSION_DB file paths for each backend.
+For development, use two fresh terminals with PUBLIC_ORIGIN unset. Run the API with ` .venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8000 --workers 1` and the UI with `npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort`. If both builds run concurrently, set distinct PHOENIX_SIM_DB and PHOENIX_SESSION_DB file paths for each backend.
 
 ### Checks
 

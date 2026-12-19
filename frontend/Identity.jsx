@@ -105,6 +105,7 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
             Continue as Guest
           </button>
         </form>
+        <a href="/v6" className="labLink">Live concert sandbox →</a>
         <a href="/v5" className="labLink">Ticket recovery lab →</a>
         <p className="note">
           <ShieldCheck />
