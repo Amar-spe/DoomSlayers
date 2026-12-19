@@ -189,7 +189,7 @@ class Store:
         if ttl <= 0:
             raise ValueError("Invalid lease")
         with self.write() as db:
-            row = one(db, """SELECT * FROM runs WHERE active AND mode='NORMAL'
+            row = one(db, """SELECT * FROM runs WHERE active AND mode='NORMAL' AND status NOT IN ('AWAITING_APPROVAL','DETECTED')
                       AND due<=? AND (token IS NULL OR expires<=?) ORDER BY due,rowid LIMIT 1""",
                       now, now)
             if not row:
@@ -205,7 +205,7 @@ class Store:
         limit = {"model": 8, "external": 4}[provider]
         with self.write() as db:
             row = scoped(db, room, run)
-            if not token or row["token"] != token or row["expires"] <= now or row["mode"] != "NORMAL":
+            if not token or row["token"] != token or row["expires"] <= now or row["mode"] != "NORMAL" or not row["active"]:
                 raise ValueError("Invalid lease")
             count = one(db, "SELECT count(*) n FROM attempts WHERE run=? AND provider=?", run, provider)
             if count["n"] >= limit or one(db, "SELECT 1 FROM attempts WHERE run=? AND step=?", run, step):

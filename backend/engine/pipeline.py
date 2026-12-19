@@ -59,7 +59,7 @@ def advance(store, room, run, *, token=None, now=None):
         row = scoped(db, room, run)
         if row["token"] != token or (token and (now is None or row["expires"] <= now)):
             raise ValueError("Invalid lease")
-        if not row["active"] or row["mode"] != "NORMAL":
+        if not row["active"] or row["mode"] != "NORMAL" or row["status"] == "AWAITING_APPROVAL":
             raise ValueError("Inactive run")
         tick = row["tick"] + 1
         if tick > 30:
