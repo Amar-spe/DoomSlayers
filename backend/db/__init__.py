@@ -37,6 +37,15 @@ CREATE TABLE IF NOT EXISTS runs(
  repairs INTEGER DEFAULT 0, diagnostics INTEGER DEFAULT 0, watch INTEGER DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS active_service ON runs(room,service) WHERE active=1;
+CREATE TABLE IF NOT EXISTS live_runs(
+ run TEXT PRIMARY KEY REFERENCES runs(id), planner TEXT NOT NULL, external TEXT NOT NULL,
+ affected TEXT, verified INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS live_calls(
+ run TEXT REFERENCES runs(id), revision INTEGER, purpose TEXT, provider TEXT,
+ started INTEGER, state TEXT NOT NULL, receipt TEXT, PRIMARY KEY(run,revision,purpose)
+);
+CREATE INDEX IF NOT EXISTS live_quota ON live_calls(provider,started);
 CREATE TABLE IF NOT EXISTS operations(
  id TEXT PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id), request_key TEXT NOT NULL,
  body_hash TEXT NOT NULL, payload TEXT NOT NULL, accepted INTEGER NOT NULL,

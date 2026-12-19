@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { api } from './api'
 
-export function Workspace({ services, state, select, mode, registered }) {
+export function Workspace({ services, state, select, mode, registered, providers }) {
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [id, setId] = useState('')
@@ -30,8 +30,8 @@ export function Workspace({ services, state, select, mode, registered }) {
           requestKey,
           serviceId: service.serviceId,
           workflowId: service.workflows[0].workflowId,
-          plannerMode: 'FIXTURE',
-          externalMode: 'OFF',
+          plannerMode: data.plannerMode || 'FIXTURE',
+          externalMode: data.externalMode || 'OFF',
         })
         select(result.runId)
         setMessage('Simulation started')
@@ -57,7 +57,7 @@ export function Workspace({ services, state, select, mode, registered }) {
   if (mode === 'Start simulation')
     return (
       <article className="wide">
-        <small>Simulation / Offline fixtures</small>
+        <small>Simulation / Synthetic workflows</small>
         <h2>Start an incident</h2>
         <form name="start" onSubmit={submit}>
           <select
@@ -88,6 +88,20 @@ export function Workspace({ services, state, select, mode, registered }) {
               <option key={value}>{value}</option>
             ))}
           </select>
+          {providers?.gemini && <label>Planner
+            <select aria-label="Planner" name="plannerMode" defaultValue="FIXTURE">
+              <option value="FIXTURE">Offline fixture</option>
+              <option value="LLM">Gemini · live</option>
+            </select>
+          </label>}
+          {providers?.olostep && <label>Verification
+            <select aria-label="Verification" name="externalMode" defaultValue="OFF">
+              <option value="OFF">Local only</option>
+              <option value="LIVE">Require Olostep proof</option>
+            </select>
+          </label>}
+          {providers && (providers.gemini || providers.olostep) &&
+            <p>Live options use provider credits. Missing required proof prevents resolution.</p>}
           <button disabled={saving}>Start run</button>
         </form>
         <p>{service.workflows[0].stageIds.join(' → ')}</p>

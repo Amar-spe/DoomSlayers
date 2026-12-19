@@ -4,6 +4,7 @@ python -m uvicorn backend.engine.offline:create_app --factory --host 127.0.0.1 -
 """
 from contextlib import asynccontextmanager
 import os
+import json
 
 
 from fastapi import HTTPException
@@ -12,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.benchmark import reports
 from backend.db import digest, one
 from backend.engine.runtime import Engine, audit_valid
+from backend.engine.live import settings, permitted
 
 from backend.verification import verify
 
@@ -29,7 +31,7 @@ def create_app(path=None):
             self.scheduler = self.runtime.scheduler
 
         async def plan(self, inp):
-            decision = await plan(inp)
+            decision = await plan(inp, strict_live=inp.planner_mode == "LLM")
             with self.store.write() as db:
                 db.exec_driver_sql("""UPDATE api_runs SET proposal=? WHERE run=? AND EXISTS
                     (SELECT 1 FROM runs WHERE id=? AND revision=? AND epoch=? AND mode='NORMAL')""",
@@ -44,11 +46,25 @@ def create_app(path=None):
                 result["verification"] = verify(self.store, room, run).model_dump(by_alias=True)
                 with self.store.engine.connect() as db:
                     result["auditValid"] = audit_valid(db, run)
+                    mode = settings(db, run)
+                    result.update(plannerMode=mode["planner"], externalMode=mode["external"])
+                    result["providerCalls"] = [
+                        dict(provider=c.provider, purpose=c.purpose, status=c.state,
+                             receipt=json.loads(c.receipt) if c.receipt else None)
+                        for c in db.exec_driver_sql("""SELECT * FROM live_calls WHERE run=?
+                                                    ORDER BY rowid""", (run,))]
                 result["eventSeq"] = max((e["seq"] for e in result["events"]), default=0)
             return result
 
         async def dispatch(self, current, action, data):
             try:
+                if action == "start" and not permitted(current.presenter, data):
+                    raise HTTPException(403, "Provider disabled")
+                if action == "resilience":
+                    from backend.engine.live import capabilities
+                    caps = capabilities(current.presenter)
+                    return dict(liveEnabled=any(caps.values()), providers=caps,
+                                maxTicks=30, maxRepairs=2, maxDiagnostics=12)
                 return await super().dispatch(current, action, data)
             except SQLAlchemyError:
                 raise HTTPException(503, "Storage unavailable") from None
@@ -75,8 +91,6 @@ def create_app(path=None):
                 return self.snapshot(room, data["run_id"])
             if action == "benchmarks":
                 return reports(self.store, room)
-            if action == "resilience":
-                return dict(liveEnabled=False, maxTicks=30, maxRepairs=2, maxDiagnostics=12)
             return super().route(room, action, data)
 
         async def tick(self, room, run, token):

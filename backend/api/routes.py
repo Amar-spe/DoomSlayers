@@ -6,6 +6,7 @@ from pydantic import Field, SecretStr
 
 from backend.contracts import Contract, Id, OperationRequest, StartRequest
 from .sessions import Sessions
+from backend.engine.live import capabilities, permitted
 
 router = APIRouter(prefix="/api")
 COOKIE = "phoenix_session"
@@ -55,12 +56,17 @@ async def login(req: Request, body: Login, response: Response):
     token = store(req).issue(req.cookies.get(COOKIE, ""), presenter)
     response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=14400,
                         secure=req.headers["origin"].startswith("https://"))
-    return {"presenter": presenter, "liveEnabled": False}
+    return features(presenter)
+
+
+def features(presenter):
+    caps = capabilities(presenter)
+    return {"presenter": presenter, "liveEnabled": any(caps.values()), "providers": caps}
 
 
 @router.get("/session")
 async def whoami(req: Request):
-    return {"presenter": session(req).presenter, "liveEnabled": False}
+    return features(session(req).presenter)
 
 
 @router.post("/logout")
@@ -75,7 +81,7 @@ async def logout(req: Request, response: Response):
 async def start(req: Request, body: StartRequest):
     current = session(req)
     store(req).count(current.room, "start", 4)
-    if body.planner_mode != "FIXTURE" or body.external_mode == "LIVE":
+    if not permitted(current.presenter, body):
         raise HTTPException(403, "Live provider quota gate unavailable")
     return await dispatch(req, current, "start", body)
 

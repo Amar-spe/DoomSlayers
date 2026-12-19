@@ -2,6 +2,7 @@
 import json
 
 from backend.contracts import OperationRequest
+from backend.engine.live import settings
 from backend.contracts.runtime import InvariantCheck, OperationCheck, VerificationResult
 from backend.db import audit, digest, enqueue, flow, one, scoped, uid
 
@@ -65,10 +66,16 @@ def evaluate(db, row, browse):
         status = "FAIL"
     elif passed and row["watch"] >= 2 and row["status"] == "RESOLVED":
         status = "PASS"
+    mode = settings(db, row["id"])
+    external = "NOT_REQUESTED"
+    if mode["external"] == "LIVE":
+        external = "VERIFIED" if mode["verified"] else "INCOMPLETE"
+        if status == "PASS" and not mode["verified"]:
+            status = "INCONCLUSIVE"
     return VerificationResult(run_id=row["id"], revision=row["revision"], status=status,
                               original=original, fresh=fresh, duplicate_count=duplicates,
                               remaining_operation_ids=remaining, unaffected_check_passed=browse,
-                              external_status="NOT_REQUESTED",
+                              external_status=external,
                               evidence_ids=[r.evidence_ids[0] for r in original+fresh][:32])
 
 
@@ -112,9 +119,9 @@ def progress(store, room, run):
                 status = "WATCHING"
             else:
                 watch += 1
-                if watch >= 2:
+                if watch >= 2 and settings(db, run)["external"] != "LIVE":
                     status = "RESOLVED"
-        if row["tick"] >= 30 and status != "RESOLVED":
+        if row["tick"] >= 30 and status != "RESOLVED" and not (status == "WATCHING" and watch >= 2):
             status = "PARTIAL"
         active = status not in {"RESOLVED", "PARTIAL", "ESCALATED"}
         db.exec_driver_sql("UPDATE runs SET status=?,watch=?,active=?,revision=revision+1 WHERE id=?",

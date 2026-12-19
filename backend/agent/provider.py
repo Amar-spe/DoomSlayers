@@ -54,3 +54,37 @@ async def generate(inp: AgentInput) -> Decision:
         raise ValueError("Invalid response size")
     return Decision.model_validate(json.loads(raw, object_pairs_hook=unique_object),
                                    by_alias=True, by_name=False)
+
+
+async def choose(inp: AgentInput) -> Decision:
+    """One REST request. Only measured scalar facts leave the simulator."""
+    import re
+    import httpx
+    from uuid import uuid4
+
+    model = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
+        raise ValueError("Invalid Gemini model")
+    choices = [tool.name for tool in inp.available_tools if not tool.read_only] + ["escalate"]
+    facts = {obs.kind: obs.facts for obs in inp.observations}
+    prompt = ("Choose a safe action in this synthetic incident. A stopped worker needs resumeWorker. "
+              "A blocked queue with a live worker needs unblockQueue. Missing customer visibility "
+              "with committed effects needs refreshProjection. Escalate on insufficient evidence. "
+              "Respond only with one exact command name from " + json.dumps(choices)
+              + ". Measured facts: " + json.dumps(facts))
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+    async with asyncio.timeout(12), httpx.AsyncClient(trust_env=False, timeout=11) as http:
+        response = await http.post(url, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+                                   json={"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                                         "generationConfig": {"temperature": 0, "maxOutputTokens": 512}})
+        response.raise_for_status()
+        parts = response.json()["candidates"][0]["content"]["parts"]
+        command = "".join(p["text"] for p in parts if not p.get("thought")).strip()
+    if command not in choices:
+        raise ValueError("Unrecognized proposal")
+    target = ({"name": "escalate", "reason": "Insufficient evidence"} if command == "escalate"
+              else {"name": command, "target": inp.observations[0].target})
+    return Decision(step_id=uuid4().hex, run_id=inp.run_id, service_id=inp.service.service_id,
+                    expected_revision=inp.revision, expected_control_epoch=inp.control_epoch,
+                    hypotheses=[], command=target, evidence_ids=[o.evidence_id for o in inp.observations],
+                    reason=f"Gemini proposed {command} from observed {', '.join(facts)}")

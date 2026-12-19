@@ -21,6 +21,12 @@ export function Verification({state}) {
     <Group label="Fresh operations" checks={result.fresh} expected={3}/>
     <p>Duplicates: {result.duplicateCount} · Outstanding: {result.remainingOperationIds.length}
       {' · '}Audit: {state.auditValid === true ? 'Valid' : state.auditValid === false ? 'Failed' : 'Unavailable'}</p>
+    {state.externalMode === 'LIVE' && <p>Olostep · {result.externalStatus}</p>}
+    {state.providerCalls?.map((call, index) =>
+      <div key={index} className="row">
+        <span>{call.provider} · {call.purpose}</span>
+        <span>{call.status}{call.receipt && ' · ' + call.receipt.receiptId + ' · ' + call.receipt.latencyMs + ' ms'}</span>
+      </div>)}
     {result.reason && <p>{result.reason}</p>}
     {state.status === 'WATCHING' && <p>Checking for recurrence before closing the incident.</p>}
   </section>

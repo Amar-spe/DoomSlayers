@@ -9,6 +9,7 @@ from backend.contracts.runtime import (AgentInput, Approval, CapabilityRule, Pol
                                        ProviderBudget, ServiceDescriptor, ToolDescriptor)
 from backend.db import audit, flow, one, scoped, uid
 from backend.engine.monitor import inspect, overdue
+from backend.engine.live import calls, finish, reserve, settings
 from backend.engine.pipeline import project
 
 
@@ -77,8 +78,17 @@ def evidence(db, row):
             return observations
     for op in overdue(db, row):
         target = Target(**common, operation_id=op)
-        return [inspect(db, row, DiagnosticCommand(name=name, target=target))
-                for name in ("compareEffects", "readProjection")]
+        observations = [inspect(db, row, DiagnosticCommand(name=name, target=target))
+                        for name in ("compareEffects", "readProjection")]
+        if settings(db, row["id"])["external"] == "LIVE":
+            receipt = one(db, """SELECT receipt FROM live_calls WHERE run=? AND revision=?
+                          AND purpose='DIAGNOSIS' AND state='FINISHED'""", row["id"], row["revision"])
+            if receipt and settings(db, row["id"])["affected"] == op:
+                ref = hashlib.sha256(receipt["receipt"].encode()).hexdigest()
+                observations.append(observations[0].model_copy(update={
+                    "kind": "external", "source_mode": "LIVE", "evidence_id": ref,
+                    "facts": {"validated": True, "discrepancy": not observations[1].facts["complete"]}}))
+        return observations
     return []
 
 
@@ -105,13 +115,19 @@ def rules(db, row, observations):
 
 async def propose(store, room, run, planner=None):
     if planner is None:
-        from backend.agent.planner import plan as planner
+        from backend.agent.planner import plan
+
+        async def planner(inp):
+            return await plan(inp, strict_live=inp.planner_mode == "LLM")
     with store.write() as db:
         row = scoped(db, room, run)
         if (not row["active"] or row["status"] != "DETECTED" or row["mode"] != "NORMAL"
                 or row["diagnostics"]+2 > 12):
             raise ValueError("Planning disabled")
         obs = evidence(db, row)
+        if row["diagnostics"] + len(obs) > 12:
+            raise ValueError("Diagnostics exhausted")
+        mode = settings(db, run)
         tools = [ToolDescriptor(name=r.command_name, description=r.precondition_code,
                                 target_kinds=["queue", "worker", "operation"], read_only=False,
                                 risk=r.risk, service_id=row["service"]) for r in rules(db, row, obs)]
@@ -120,8 +136,18 @@ async def propose(store, room, run, planner=None):
                          workflow_id=row["workflow"], revision=row["revision"], control_epoch=row["epoch"],
                          tick=row["tick"], status=row["status"], observations=obs, available_tools=tools,
                          hypotheses=[], budgets=budget(scoped(db, room, run)),
-                         planner_mode="FIXTURE", external_mode="OFF")
-    return await planner(inp)
+                         planner_mode=mode["planner"], external_mode=mode["external"])
+        inp.budgets.external_calls_used = calls(db, run, "olostep")
+    if inp.planner_mode != "LLM":
+        return await planner(inp)
+    inp.budgets.model_calls_used = reserve(store, row, "PLAN")
+    try:
+        decision = await planner(inp)
+    except Exception:
+        finish(store, row, "PLAN", False)
+        raise ValueError("Gemini unavailable or invalid proposal") from None
+    finish(store, row, "PLAN", True)
+    return decision
 
 
 def execute(store, room, run, decision, authorize=None, now=None):
@@ -149,7 +175,7 @@ def execute(store, room, run, decision, authorize=None, now=None):
         t = d.command.target
         if not rule or t != obs[0].target or set(d.evidence_ids) != {o.evidence_id for o in obs}:
             raise ValueError("Unverified scope or evidence")
-        a, b = (o.facts for o in obs)
+        a, b = (o.facts for o in obs[:2])
         if d.command.name == "resumeWorker":
             ok = not a["available"] and a["heartbeat"] < row["tick"] and b["paused"] and not b["blocked"]
         elif d.command.name == "unblockQueue":
@@ -174,7 +200,9 @@ def execute(store, room, run, decision, authorize=None, now=None):
                        capabilities=supported, budgets=budget(row), current_targets=[t],
                        approval=auth, now=utc(now), workflow_id=row["workflow"],
                        component_kinds={t.component_id: rule.component_kind} if t.component_id else {},
-                       scope_version=row["revision"], tick=row["tick"])
+                       scope_version=row["revision"], tick=row["tick"], external_mode=settings(db, run)["external"])
+        context["budgets"].model_calls_used = calls(db, run, "gemini")
+        context["budgets"].external_calls_used = calls(db, run, "olostep")
         verdict = authorize(d, PolicyContext(**{k: v for k, v in context.items()
                                                  if k in PolicyContext.model_fields}))
         if rule.risk == "RESTRICTED" and not auth and verdict.requires_approval:

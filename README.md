@@ -63,7 +63,7 @@ From frontend run npm test and npm run build. The HTTP suite uses temporary
 databases and includes a real scheduler test. It does not drive a browser.
 
 For a browser smoke test, install the optional Python playwright package and
-Chrome, build the frontend, and leave local port 8000 free. Run
+Chrome and build the frontend. Run
 `python -m tests.e2e.browser_smoke` from the root. It uses temporary databases
 and checks food delivery recovery through the built dashboard.
 
@@ -86,7 +86,26 @@ $env:PHOENIX_LOCAL_PORT = '8011'
 .venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8011 --workers 1
 ```
 
-Open http://127.0.0.1:8011 and continue as a guest. The app uses synthetic fixtures and local SQLite storage. Live provider calls are disabled. Keep credentials out of source control.
+Open http://127.0.0.1:8011 and continue as a guest. The app uses synthetic fixtures and local SQLite storage. Live providers are disabled by default. Keep credentials out of source control.
+
+### Opt-in Gemini recovery and Olostep proof
+
+Set backend environment variables before launching one worker. Never use Vite variables for credentials.
+
+| Variable | Purpose |
+|---|---|
+| PHOENIX_LIVE | Set to 1 to allow presenter-only provider options. |
+| PRESENTER_SECRET | Required to sign into a presenter room. Use a distinct APPROVER_SECRET for restricted actions. |
+| GEMINI_API_KEY | Enables Gemini as an optional planner. |
+| GEMINI_MODEL | Optional model name. Defaults to gemini-3.5-flash-lite. |
+| OLOSTEP_API_KEY | Enables the proof client when a proof origin is configured. |
+| PHOENIX_PROOF_ORIGIN | HTTPS origin without a trailing slash serving this worker's /proof/ route. Distinct from PUBLIC_ORIGIN, which controls browser requests. |
+
+Sign in as a presenter and open Start simulation. Explicitly select Gemini, Olostep, or both. Guests can only run offline fixtures. A local-only installation can use Gemini without publishing anything. Olostep requires an externally reachable HTTPS origin. If setting up a separate proof host, route only GET /proof/<token> to the same worker and disable proxy access logs for that path. Do not publish the local console or any secrets. Proof tokens expire after 60 seconds or when the request ends, whichever comes first.
+
+Gemini receives synthetic facts and a narrow action list. The engine binds the target and evidence locally, then enforces authorization and any required operator approval. Rejected or unavailable live proposals escalate without silent fixture substitution. Olostep checks a synthetic status marker at diagnosis, after repair and for the last fresh journey. This proves that an external fetch returned the expected synthetic snapshot. It does not test a real merchant site. Missing required evidence blocks resolution. View call states and receipt IDs in Verification.
+
+Per-provider hourly limits are 12 attempts per room and 60 per database. Three failures in one minute pause that provider. A run permits at most eight model and four external attempts. Unknown outcomes remain charged. Run the network-mocked checks with `python -m pytest tests/simulation/test_live.py -q`.
 
 For development, use two fresh terminals with PUBLIC_ORIGIN unset. Run the API with ` .venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1` and the UI with `npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort`. If both builds run concurrently, set distinct PHOENIX_SIM_DB and PHOENIX_SESSION_DB file paths for each backend.
 

@@ -41,13 +41,19 @@ def fixture_plan(inp: AgentInput) -> Decision:
     if budget.repairs_used < budget.max_repairs and "refreshProjection" in tools:
         for effect in current:
             if (effect.kind == "effects" and effect.facts.get("committed")
-                    and effect.target.operation_id and inp.external_mode != "LIVE"):
+                    and effect.target.operation_id):
                 for view in current:
                     if (view.kind == "projection" and view.target == effect.target
                             and view.facts.get("complete") is False):
+                        proof = [o for o in inp.observations if o.kind == "external"
+                                 and o.source_mode == "LIVE" and o.target == effect.target
+                                 and o.observed_revision == inp.revision
+                                 and o.facts.get("validated") and o.facts.get("discrepancy")]
+                        if inp.external_mode == "LIVE" and not proof:
+                            continue
                         return propose({"name": "refreshProjection", "target": effect.target},
                                        "Committed effects missing from customer view",
-                                       [effect, view], True)
+                                       [effect, view, *proof], True)
     if queue:
         target = queue.target
         health = [o for o in current if o.kind == "health"

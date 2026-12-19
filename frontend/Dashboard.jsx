@@ -285,6 +285,7 @@ export function Dashboard({
   )
   const workspace = (mode) => (
     <Workspace
+      providers={user.providers}
       mode={mode}
       services={services}
       state={state}
@@ -379,7 +380,7 @@ export function Dashboard({
           </React.Fragment>
         ))}
         <form onSubmit={submit}>
-          <small>{user.presenter ? 'Presenter' : 'Guest'} · Offline</small>
+          <small>{user.presenter ? 'Presenter' : 'Guest'} · {state?.externalMode === 'LIVE' ? 'Olostep' : 'Local verification'}</small>
           <button value="logout">
             <LogOut /> Sign out
           </button>
@@ -396,7 +397,7 @@ export function Dashboard({
           </button>
           {runPicker}
           <div className="actions">
-            <small className="planner">Fixture planner</small>
+            <small className="planner">{state?.plannerMode === 'LLM' ? 'Gemini planner' : 'Fixture planner'}</small>
             <button className="search" onClick={() => open('Navigate')}>
               <Search /> Ctrl K
             </button>

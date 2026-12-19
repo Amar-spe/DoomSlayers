@@ -12,6 +12,7 @@ from .fixture import fixture_plan
 class State(TypedDict, total=False):
     request: AgentInput
     decision: Decision
+    strict_live: bool
 
 
 async def propose(state: State):
@@ -20,12 +21,16 @@ async def propose(state: State):
     if (inp.planner_mode == "LLM" and 0 < b.model_calls_used <= b.max_model_calls
             and b.ticks_used < b.max_ticks
             and inp.status in {"DETECTED", "INVESTIGATING", "PLANNING"}):
+        if state.get("strict_live"):
+            return {"decision": await provider.choose(inp)}
         try:
             decision = await provider.generate(inp)
             return validate({"request": inp, "decision": decision})
         except Exception:
             # Never expose provider errors, credentials or rejected text to the UI.
             pass
+    if state.get("strict_live"):
+        raise ValueError("Live plan unavailable")
     return {"decision": fixture_plan(state["request"])}
 
 
@@ -81,6 +86,6 @@ graph.add_edge("validate", END)
 pipeline = graph.compile()
 
 
-async def plan(inp: AgentInput) -> Decision:
-    result = await pipeline.ainvoke({"request": inp}, config={"recursion_limit": 4})
+async def plan(inp: AgentInput, *, strict_live=False) -> Decision:
+    result = await pipeline.ainvoke({"request": inp, "strict_live": strict_live}, config={"recursion_limit": 4})
     return result["decision"]

@@ -1,4 +1,7 @@
 import os
+import logging
+from fastapi import HTTPException
+from fastapi.responses import HTMLResponse
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -71,6 +74,27 @@ app.include_router(router)
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
     return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+
+class ProofLogFilter(logging.Filter):
+    def filter(self, record):
+        return "/proof/" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(ProofLogFilter())
+
+
+@app.get("/proof/{token}", include_in_schema=False)
+async def proof_page(token: str):
+    engine = getattr(app.state, "engine", None)
+    page = engine.runtime.proofs.pages.get(token) if engine else None
+    if page is None:
+        raise HTTPException(404)
+    try:
+        return HTMLResponse(page.render(token), headers={"Cache-Control": "no-store",
+                            "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"})
+    except KeyError:
+        raise HTTPException(404) from None
 
 
 @app.get("/api/health")

@@ -13,6 +13,7 @@ from backend.db import audit, digest, one, scoped
 from backend.engine.pipeline import advance, customer_view, seed
 from backend.engine.recovery import approval, control, execute, propose
 from backend.engine.scheduler import scheduler
+from backend.engine.live import Proofs, permitted, settings
 from backend.sim.fixtures import inject
 from backend.verification import evaluate, progress
 
@@ -38,10 +39,13 @@ class Engine:
         self.authorize = authorize
         self.planner = planner
         self.clock = clock
+        self.proofs = Proofs()
         self.scheduler = scheduler(store, self.step, clock)
 
     async def dispatch(self, session, action, data):
         try:
+            if action == "start" and not permitted(getattr(session, "presenter", False), data):
+                raise PermissionError("Provider disabled")
             return await asyncio.to_thread(self._dispatch, session.room, action, data)
         except SQLAlchemyError:
             raise HTTPException(503, "Storage unavailable") from None
@@ -91,8 +95,9 @@ class Engine:
                 return {}
             run = row["id"]
             browse = any(s.service_id != row["service"] for s in self.store.services(room))
+            mode = settings(db, run)
             state = dict(runId=run, serviceId=row["service"], revision=row["revision"],
-                         status=row["status"], tick=row["tick"], plannerMode="FIXTURE",
+                         status=row["status"], tick=row["tick"], plannerMode=mode["planner"], externalMode=mode["external"],
                          verification=evaluate(db, row, browse).model_dump(by_alias=True),
                          eventSeq=one(db, "SELECT max(seq) n FROM events WHERE run=?", run)["n"])
             pending = one(db, "SELECT * FROM approvals WHERE run=? AND status='PENDING'", run)
@@ -148,13 +153,16 @@ class Engine:
             db.exec_driver_sql("INSERT OR REPLACE INTO controls VALUES(?,?,?)", (room, mode, epoch+1))
             result = latch(db, room)
         else:
-            if current["mode"] != "NORMAL" or data.planner_mode != "FIXTURE" or data.external_mode != "OFF":
-                raise PermissionError("Offline mode only")
+            if current["mode"] != "NORMAL" or not permitted(True, data):
+                raise PermissionError("Provider unavailable")
             item = next((s for s in self.store.services(room) if s.service_id == data.service_id), None)
             if not item:
                 raise KeyError("Unknown service")
             run = self.store.start(room, item, data.workflow_id)
             db.exec_driver_sql("UPDATE runs SET epoch=? WHERE id=?", (epoch, run))
+            if data.planner_mode == "LLM" or data.external_mode == "LIVE":
+                db.exec_driver_sql("INSERT INTO live_runs(run,planner,external) VALUES(?,?,?)",
+                                   (run, data.planner_mode, data.external_mode))
             seed(self.store, room, run)
             inject(self.store, room, run, data.scenario_id, randbits(32))
             result = dict(runId=run, serviceId=data.service_id, revision=scoped(db, room, run)["revision"])
@@ -165,6 +173,11 @@ class Engine:
         row = await asyncio.to_thread(self.store.read, room, run)
         if row["token"] != token or row["mode"] != "NORMAL":
             return
+        with self.store.engine.connect() as db:
+            live = settings(db, run)
+        if row["status"] == "WATCHING" and row["watch"] >= 2 and live["external"] == "LIVE":
+            await self._external_close(row)
+            return
         if row["tick"] >= 30:
             self._stop(room, row, "budget")
             return
@@ -174,14 +187,30 @@ class Engine:
         row = await asyncio.to_thread(self.store.read, room, run)
         if not row["active"]:
             return
+        if row["status"] == "WATCHING" and row["watch"] >= 2 and live["external"] == "LIVE":
+            await self._external_close(row)
+            return
         if row["tick"] >= 30 or row["repairs"] >= 2 and row["status"] == "DETECTED":
             self._stop(room, row, "budget")
         elif row["status"] == "DETECTED":
             try:
-                d = await asyncio.wait_for(propose(self.store, room, run, self.planner), 3)
+                if live["external"] == "LIVE":
+                    await self.proofs.diagnose(self.store, row)
+                d = await asyncio.wait_for(propose(self.store, room, run, self.planner), 15)
                 await asyncio.to_thread(execute, self.store, room, run, d, self.authorize, int(self.clock()))
             except (ImportError, ValueError, PermissionError, TimeoutError):
                 self._stop(room, row, "policyUnavailableOrRejected")
+
+    async def _external_close(self, row):
+        try:
+            await self.proofs.close(self.store, row)
+        except (ValueError, PermissionError, TimeoutError):
+            with self.store.write() as db:
+                changed = db.exec_driver_sql("""UPDATE runs SET active=0,status='PARTIAL'
+                          WHERE id=? AND revision=? AND mode='NORMAL' AND status='WATCHING'""",
+                          (row["id"], row["revision"])).rowcount
+                if changed:
+                    audit(db, row["id"], "incomplete", "external")
 
     def _stop(self, room, row, cause):
         with self.store.write() as db:
