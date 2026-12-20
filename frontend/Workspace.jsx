@@ -6,7 +6,7 @@ export function Workspace({ services, state, select, mode, registered, providers
   const [saving, setSaving] = useState(false)
   const [id, setId] = useState('')
   const service = services?.find((s) => s.serviceId === id) || services?.[0]
-  const current = services?.find((s) => s.serviceId === state?.serviceId)
+  const current = services?.find((s) => s.serviceId === state?.serviceId) || state?.runService
   if (!service) return <p>Waiting for the service catalog...</p>
   async function submit(event) {
     event.preventDefault()
@@ -76,21 +76,21 @@ export function Workspace({ services, state, select, mode, registered, providers
             aria-label="Scenario"
             defaultValue="queueBlocked"
           >
-            {[
-              'queueBlocked',
-              'workerStopped',
-              'restrictedRepair',
-              'staleProjection',
-              'normal',
-              'delayed',
-              'blind',
-            ].map((value) => (
-              <option key={value}>{value}</option>
+            {Object.entries({
+              queueBlocked: 'Blocked queue',
+              workerStopped: 'Stopped worker',
+              restrictedRepair: 'Repair requiring approval',
+              staleProjection: 'Outdated customer view',
+              normal: 'Normal operation',
+              delayed: 'Delayed processing',
+              blind: 'Hidden fault',
+            }).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
             ))}
           </select>
           {providers?.gemini && <label>Planner
             <select aria-label="Planner" name="plannerMode" defaultValue="FIXTURE">
-              <option value="FIXTURE">Offline fixture</option>
+              <option value="FIXTURE">Offline planner</option>
               <option value="LLM">Gemini · live</option>
             </select>
           </label>}
@@ -144,7 +144,7 @@ export function Workspace({ services, state, select, mode, registered, providers
             >
               {state.runs.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.service} · {r.status} · {r.id.slice(0, 8)}
+                  {r.displayName || r.service} · {r.status} · {r.id.slice(0, 8)}
                 </option>
               ))}
             </select>

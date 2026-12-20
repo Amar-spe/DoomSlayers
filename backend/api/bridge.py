@@ -8,7 +8,8 @@ from time import time
 
 from fastapi import HTTPException
 
-from backend.adapters import TEMPLATES
+from backend.adapters import BUILTINS, TEMPLATES
+from backend.contracts.runtime import ServiceDescriptor
 from backend.contracts import Decision
 from backend.db import Store, digest, one, scoped
 from backend.engine import recovery, pipeline
@@ -28,7 +29,8 @@ class Bridge:
     def snapshot(self, room, selected=None):
         with self.store.engine.connect() as db:
             rows = db.exec_driver_sql(
-                "SELECT id,service,status FROM runs WHERE room=? ORDER BY rowid DESC LIMIT 20",
+                """SELECT id,service,status,json_extract(descriptor,'$.display_name') AS displayName
+                   FROM runs WHERE room=? ORDER BY rowid DESC LIMIT 20""",
                 (room,)).mappings().all()
             if selected and not rows:
                 raise KeyError("Unknown run")
@@ -51,6 +53,7 @@ class Bridge:
                           operations=[dict(operationId=o["id"], effects=o["effects"],
                                            projection=json.loads(o["body"]) if o["body"] else None)
                                       for o in ops])
+            result["runService"] = ServiceDescriptor.model_validate_json(row["descriptor"]).model_dump(by_alias=True)
             proposal = one(db, "SELECT proposal FROM api_runs WHERE run=?", run)
             if proposal and proposal["proposal"]:
                 result["decision"] = json.loads(proposal["proposal"])
@@ -87,7 +90,19 @@ class Bridge:
     def route(self, room, action, data):
         store = self.store
         if action == "services":
-            return [s.model_dump(by_alias=True) for s in store.services(room)]
+            builtins = {item[0] for item in BUILTINS}
+            return [dict(s.model_dump(by_alias=True), removable=s.service_id not in builtins)
+                    for s in store.services(room)]
+        if action == "remove_service":
+            with store.write() as db:
+                registration = one(db, """SELECT request_key FROM registrations
+                    WHERE room=? AND json_extract(descriptor,'$.service_id')=?""", room, data)
+                if not registration:
+                    raise HTTPException(404, "Custom service not found")
+                if one(db, "SELECT 1 FROM runs WHERE room=? AND service=? AND active=1", room, data):
+                    raise HTTPException(409, "Service has an active run")
+                db.exec_driver_sql("DELETE FROM registrations WHERE room=? AND request_key=?", (room, registration["request_key"]))
+            return {"removed": data}
         if action == "templates":
             return TEMPLATES
         if action == "register":

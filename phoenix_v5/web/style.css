@@ -13,4 +13,38 @@ section{margin-top:32px}h2{letter-spacing:-.035em}#notice{color:var(--mint)}
 .guard{margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.guard div{flex:1;min-width:200px}.guard button{background:transparent;border-color:var(--heat);color:var(--heat)}output{color:var(--mint);width:100%}
 #metrics article{background:linear-gradient(135deg,#182631,#101b24)}#metrics b{font-size:32px;letter-spacing:-.035em}#metrics article:nth-child(2) b{color:var(--heat)}#metrics article:nth-child(3) b{color:var(--mint)}#progress{margin-top:14px;font:14px/1.8 monospace;color:var(--mint)}
 #receipt{margin-top:24px;overflow-wrap:anywhere}#print{margin-left:15px}
+.labHeader{padding:15px max(5%,(100% - 1120px)/2);background:#090b10cc}
+.labHeader strong,.labHeader nav,.labHeader a{display:flex;align-items:center;gap:10px}
+.labHeader strong{font-size:20px;letter-spacing:-.04em}
+.labHeader strong svg{width:32px;fill:var(--heat)}
+.labHeader strong span{color:var(--heat);font:600 12px monospace;background:#ff773e15;border:1px solid #ff773e44;padding:4px 7px;border-radius:6px}
+.labHeader a,#shop,#download{display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border-radius:10px;border:1px solid var(--line);background:#161d27;color:var(--ink);text-decoration:none;font-size:14px;letter-spacing:normal;font-weight:600}
+.labHeader a svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.labHeader a:last-child,#shop,#download{color:var(--heat);background:#ff773e10;border-color:#ff773e55}
+.labHeader a:hover,#shop:hover,#download:hover{border-color:var(--heat);background:#ff773e22}
+:focus-visible{outline:3px solid var(--heat);outline-offset:4px}
+.intro,.guide p{max-width:78ch}
+.guide small,#startBox>small{color:var(--muted);font:600 12px monospace;letter-spacing:.1em}
+.guide p{margin:8px 0 12px;color:var(--ink)}
+#providers,#config,#scope{font-size:14px;color:var(--muted)}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+#startBox label{display:flex;align-items:flex-start;gap:12px;margin:0;padding:16px;background:#0c1219;border:1px solid var(--line);border-radius:10px;font-weight:600}
+#startBox input{accent-color:var(--heat);width:17px;height:17px;margin:4px 0;flex:none}
+#startBox label:has(:enabled){cursor:pointer}
+#startBox label:has(:checked){border-color:var(--heat)}
+#startBox label small{display:block;font-weight:400;margin-top:3px}
+#startBox[hidden]{display:none}
+#config{margin:0 0 20px}
+#challenge select{background:#141d26;color:var(--ink);min-width:0;flex:1 1 190px}
+#challenge select:first-child{flex-basis:240px}
+@media(max-width:640px){
+  .labHeader{gap:12px}
+  .labHeader nav{width:100%;gap:8px}
+  .labHeader a{flex:1;padding:11px 6px;gap:6px}
+  main{margin:32px auto 64px}
+  .options{grid-template-columns:1fr}
+  #challenge>* ,#start{width:100%}
+  #print{margin:10px 0 0}
+  #scope{display:block;margin-top:8px}
+}
 @media print{body,body *{background:white!important;color:black!important}button,form,header,a{display:none!important}h1{font-size:24pt}article{break-inside:avoid}}

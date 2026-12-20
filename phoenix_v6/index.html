@@ -1,19 +1,29 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phoenix · Concert control</title><link rel="stylesheet" href="/v5/assets/style.css">
-<style>article{margin:12px 0}button:disabled{opacity:.45;cursor:default}#qr{background:white;padding:8px;width:125px;float:right;margin-left:12px}#log{max-height:330px;overflow:auto;overflow-wrap:anywhere}#log p{margin:7px 0;font:14px/1.6 monospace}#links{overflow:auto}#faults{display:flex;gap:8px;flex-wrap:wrap}#faults button{font-size:14px;padding:10px}#status{color:#7de3b8}label{display:block;margin:10px 0}h1{font-size:clamp(34px,6vw,70px)}#orders p{border-bottom:1px solid #304151;padding:8px 0}a{margin-right:10px}</style>
-<header><strong>◈ PHOENIX / 06</strong><nav><a href="/">Console</a><a href="/v5">V5 lab</a></nav></header>
-<main><p class="tag">LIVE LOCAL SERVICES · SANDBOX PAYMENTS</p>
+<style>article{margin:12px 0}button:disabled{opacity:.45;cursor:default}#qr{background:white;padding:8px;width:125px;float:right;margin-left:12px}#log{max-height:330px;overflow:auto;overflow-wrap:anywhere}#log p{margin:7px 0;font:14px/1.6 monospace}#links{overflow:auto}#faults{display:flex;gap:8px;flex-wrap:wrap}#faults button{font-size:14px;padding:10px}#status{color:#7de3b8}label{display:block;margin:10px 0}h1{font-size:clamp(34px,6vw,70px)}#orders p{border-bottom:1px solid #304151;padding:8px 0}#shop{margin-right:12px}</style>
+<header class="labHeader">
+  <strong><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M1 5Q7 12 19 15L23 25Q6 20 1 5M5 19L22 28 17 31Q10 29 5 19M47 5Q41 12 29 15L25 25Q42 20 47 5M43 19L26 28 31 31Q38 29 43 19M19 8L28 10 24 20ZM24 27L31 35 25 32 24 46 22 32 16 35Z" /></svg>Phoenix <span>V6</span></strong>
+  <nav aria-label="Phoenix navigation">
+    <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Console</a>
+    <a href="/v5">Ticket lab<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+  </nav>
+</header>
+<main><p class="tag">CONCERT SANDBOX · SIMULATED PAYMENTS</p>
 <h1>Can fans get <em>their tickets?</em></h1>
-<p>A Chrome customer buys a ticket every five seconds after the previous check. Wait for a healthy booking, introduce one fault and follow the recovery. Each concert runs one challenge.</p>
-<article id="startBox"><label><input type="checkbox" id="ai" disabled> Gemini planner · paid when enabled</label>
-<label><input type="checkbox" id="external" disabled> Require Olostep proof · paid when enabled</label>
+<p class="intro">A browser books a test ticket, then waits five seconds before trying again. After the first successful booking, introduce one fault and watch Phoenix check whether fans can still get their tickets.</p>
+<article id="startBox">
+<small>RECOVERY SETTINGS</small>
+<div class="options">
+<label><input type="checkbox" id="ai" disabled><span>Gemini planner<small>Suggest a repair from the observed symptoms.</small></span></label>
+<label><input type="checkbox" id="external" disabled><span>Olostep verification<small>Require an external check of the booking page.</small></span></label>
+</div>
 <p id="config"></p><button id="start" disabled>Start concert</button></article>
 <p id="error" class="warn" role="alert"></p>
 <section id="live" hidden>
-<article id="links"><img id="qr" alt="Concert booking QR"><small>01 / BOX OFFICE</small><h2 id="status"></h2>
-<a id="shop" target="_blank" rel="noopener">Book as a fan ↗</a><span id="scope"></span><p id="mode"></p></article>
+<article id="links"><img id="qr" alt="Scan to open the sandbox box office"><small>01 / BOX OFFICE</small><h2 id="status"></h2>
+<a id="shop" target="_blank" rel="noopener noreferrer">Book as a fan ↗</a><span id="scope"></span><p id="mode"></p></article>
 <div class="grid" id="metrics"></div>
-<article><small>02 / JUDGE CONTROLS</small><p id="instruction"></p>
+<article><small>02 / FAULT CONTROLS</small><p id="instruction"></p>
 <div id="faults"><button data-id="pause">Stop worker</button><button data-id="block">Block queue</button><button data-id="freeze">Freeze cache</button><button data-id="delay">Slow status API</button><button data-id="conflict">Payment conflict</button><button data-id="api">Status API error</button><button data-id="view">Hide ticket</button><button data-id="database">Defer database writes</button><button data-id="dependency">Issuer outage</button><button data-id="blind">Surprise me</button></div></article>
 <h2>Investigation</h2><article id="log" aria-live="polite"></article>
 <h2>Customer evidence</h2><div class="grid" id="proof"></div>
@@ -40,7 +50,7 @@ function render(d){
  el('status').textContent=d.status
  el('mode').textContent=(d.ai?'Gemini':'Local rules')+' · '+(d.external?'Olostep required':'Local evidence only')+' · '+d.duplicatesBlocked+' duplicate attempts blocked'
  el('metrics').replaceChildren(card('WORKER',d.heartbeat?'Online':'No signal','Redis heartbeat'),card('BACKLOG',d.backlog,'Unfinished stream jobs'),card('BROWSER',d.probes,'Test bookings'),card('VERIFICATION',d.fresh+'/3','Fresh journeys'))
- el('instruction').textContent=d.reveal?'Fault revealed · '+d.reveal:d.canInject?'Choose a fault now. The planner sees only measured symptoms.':'Watching the checkout. Controls unlock after a healthy journey and allow one fault per concert.'
+ el('instruction').textContent=d.reveal?'Fault revealed · '+d.reveal:d.canInject?'Choose a fault now. The planner sees only measured symptoms.':'Waiting for a successful booking. You can introduce one fault per concert.'
  document.querySelectorAll('#faults button').forEach(b=>b.disabled=!d.canInject)
  el('log').replaceChildren(...d.events.slice(-40).reverse().map(e=>{const p=document.createElement('p');p.textContent=e.seconds+'s · '+e.text;return p}))
  el('proof').replaceChildren(...d.evidence.map(e=>{
@@ -67,7 +77,7 @@ async function init(){
  let u
  try{u=await api('/api/session')}catch(e){if(e.status!==401)throw e;location.replace('/');return}
  el('ai').disabled=!u.providers?.gemini;el('external').disabled=!u.providers?.olostep
- el('config').textContent='Defaults to local rules and local proof. Paid options require a configured presenter session.'
+ el('config').textContent='Phoenix uses local rules and evidence by default. Enabling either option uses provider credits and requires a configured presenter account.'
  await refresh();el('start').disabled=false
 }
 init().catch(e=>el('error').textContent=e.message)

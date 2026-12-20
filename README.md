@@ -1,126 +1,113 @@
-# DoomSlayers
+# Phoenix AI
 
-[Integrated console, v5 ticket lab and v6 live concert setup](phoenix_v6/README.md)
+**A customer paid ₹5,000. The ticket worker is online. Where is the ticket?**
 
-# Self-Healing
-### Restoring a failing service and verifying recovery
+Phoenix follows a customer request from checkout to delivery. It detects when a booking stalls, investigates the cause, applies an allowed repair and checks that the customer can see the ticket. When payment evidence is missing, Phoenix escalates the case for review.
 
-## THE CHALLENGE
+Built by **DoomSlayers**. All transactions, customers and incidents are simulated. The concert sandbox runs a real browser, a separate worker and a Redis queue.
 
-A service can appear healthy while users are unable to complete a routine operation. The application may open normally, yet a request disappears after submission or remains pending indefinitely.
+[Hosted demo](https://phoenix-doomslayers.onrender.com) · [Run locally](#run-locally) · [Concert setup](phoenix_v6/README.md)
 
-Separate components can report success even when the complete user journey has failed.
+## Try the demo
 
-Operators face a difficult choice when the cause is unclear. An intervention might restore one function while disrupting another, and a short-lived improvement can mask a recurring fault.
+Start at the console. **Continue as Guest** opens an isolated session with local planning and verification. A deployment configured for one concert at a time requires a presenter to start V6.
 
-The system has limited permission to make changes, so some situations require a human decision before recovery can continue.
+| Screen | What to try | What to look for |
+| --- | --- | --- |
+| Console · `/` | Select **Start simulation**, choose **Food delivery** and start a run. | Follow the investigation, repair decision and verification of the original requests and three new journeys. |
+| Ticket recovery lab · `/v5` | Select **Blocked ticket queue** and **Start ticket incident**. When deliveries stall, select **Try duplicate charge**. | Four paid bookings represent ₹20,000 at risk. Watch the original bookings recover and confirm that the retry adds no charge. |
+| Live concert sandbox · `/v6` | Select **Start concert** with both provider options off. After the first successful browser checkout, choose **Freeze cache**. | Compare the issued ticket in the ledger with the fan’s view. Look for **Resolved**, three successful new bookings and zero backlog. |
 
-For example, in a simulated ticketing service, visitors can browse events and select seats. After checkout, some users see a confirmation page but receive no ticket.
+### Manage custom services
 
-The dashboard shows normal traffic. A few delayed tickets arrive together, while new orders are still getting stuck and support requests keep coming in.
+Choose **Register service**, enter a name and choose a workflow. Under **Services**, select **Remove** on a custom service and confirm **Remove service**. This frees a slot in your room and preserves completed runs and reports. Built-in services stay available. Finish active simulations before removing their service.
 
-## EXPECTED OUTCOME
+### Show why a heartbeat can miss the incident
 
-Build an agent that investigates a failure in an isolated test service, takes authorised corrective action and verifies that the affected operation works again.
+In V5, select **Compare both approaches** after the run finishes. Two replays start with the same bookings and fault. One checks whether the worker is alive. The other checks delivery. Compare detection time, unresolved bookings and duplicates, then download the JSON receipt.
 
-If recovery is unsafe or incomplete, it should explain the remaining problem to an operator.
+### Show when the system should stop
 
-Keep all changes within the simulation.
+In V6, open **Book as a fan** to try a sandbox payment yourself. The QR code opens the same box office. Loopback URLs work only on the host computer.
 
-## EXPECTED TECH STACK
+Close the concert and start another. Choose **Payment conflict**. The expected verdict is **Escalated** because payment cannot be confirmed. Download the snapshot before closing. Each concert accepts one fault.
 
-*Suggested tools only. Teams may choose alternatives.*
+## How recovery works
 
-| Component | Technology |
-|---|---|
-| Test service | Docker Compose with FastAPI or Express |
-| Service monitoring | Prometheus, Grafana or OpenTelemetry |
-| Agent workflow | LangGraph or a custom agent runtime |
+1. **Observe.** A browser checks out and reads the visible ticket status. The next probe starts five seconds after the previous check.
+2. **Diagnose.** Phoenix compares the browser result with payment records, ticket issuance, cache visibility, worker heartbeat and Redis queue activity.
+3. **Decide.** Local rules or an optional Gemini planner propose an action. The server checks the evidence and allowed actions before applying a repair.
+4. **Verify.** Phoenix rechecks the affected booking, runs three fresh journeys and checks for unfinished work. If external proof is required, missing evidence prevents a successful verdict.
 
-## Phoenix v4 development
+| Component | Responsibility |
+| --- | --- |
+| [React console](frontend/) | Sign-in, simulation controls, incident history and verification |
+| [FastAPI backend](backend/) | Sessions, simulation engine, policy, audit records and benchmarks |
+| [Ticket lab](phoenix_v5/) | Customer impact, duplicate prevention, comparison and receipts |
+| [Concert sandbox](phoenix_v6/) | Playwright checkout, SQLite ledger, Redis Streams worker and controlled faults |
 
-Use Python 3.11 or 3.12 in an isolated environment. From the repository root run
-`python -m pip install -r backend/requirements.txt`, then `python -m pytest tests/api`.
-For both labs, build the frontend first. Start `python -m uvicorn backend.main:production_app --factory --workers 1`. In a second terminal
-run `cd frontend`, `npm ci` and `npm run dev`. Vite proxies /api to port 8000.
-The health endpoint reports API availability separately from engine readiness.
+## Run locally
 
-## Offline demo and checks
+### Docker
 
-Use one Uvicorn worker and open the Vite URL on localhost port 5173.
-Open a guest room, select Ticket booking and queueBlocked, then start a run.
-Watch the accepted operations, repair decision, effects and visible tickets.
-The verifier checks the original operations and three sequential fresh operations.
-Wait for the recurrence watch to finish before reporting RESOLVED. Download
-the snapshot for the event history, decision, verification results and audit status.
+The [Dockerfile](Dockerfile) builds the UI and installs Redis and Chromium. From the repository root in PowerShell, run the following commands. The generated presenter password stays in the current shell. Guest mode works without entering it.
 
-For a second incident choose E-commerce and workerStopped. The selected run
-determines which controls apply. For restrictedRepair configure APPROVER_SECRET
-in the backend environment before startup, distinct from PRESENTER_SECRET.
-Never store credentials in source files. The default runtime uses offline fixtures.
-Live Gemini and external proof are disabled in the demo.
+```powershell
+docker build -t phoenix-demo .
+$env:PRESENTER_SECRET = [guid]::NewGuid().ToString('N')
+docker run --rm -p 127.0.0.1:8091:8091 -e PORT=8091 -e PRESENTER_SECRET -e PUBLIC_ORIGIN=http://127.0.0.1:8091 phoenix-demo
+```
 
-Run the backend regression suite with python -m pytest -q tests and the HTTP
-smoke suite separately with python -m pytest -q tests/simulation/integration_check.py.
-From frontend run npm test and npm run build. The HTTP suite uses temporary
-databases and includes a real scheduler test. It does not drive a browser.
+Open [Phoenix locally](http://127.0.0.1:8091). The container stores demo data locally. Removing it discards that data.
 
-For a browser smoke test, install the optional Python playwright package and
-Chrome and build the frontend. Run
-`python -m tests.e2e.browser_smoke` from the root. It uses temporary databases
-and checks food delivery recovery through the built dashboard.
+### Python and Node.js
 
-## Running the integrated application locally
-
-Use Python 3.12 and Node 22.12 or newer in the 22.x line. From the repository root in PowerShell, install dependencies and build the dashboard.
+Use Python 3.12, Node.js 22.12+ and Chrome. For V6, run a dedicated Redis 7+ instance on loopback port 6396. See the [concert setup guide](phoenix_v6/README.md) for the Redis command.
 
 ```powershell
 py -3.12 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+.venv/Scripts/python.exe -m pip install -r backend/requirements.txt -r phoenix_v6/requirements.txt
 npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+$env:PUBLIC_ORIGIN = 'http://127.0.0.1:8091'
+$env:PHOENIX_LOCAL_PORT = '8091'
+$env:PHOENIX_LIVE = '0'
+.venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8091 --workers 1 --no-access-log
+```
+
+Use the exact origin above. Switching between `localhost` and `127.0.0.1` can cause **403 Origin rejected**. Keep one worker because the scheduler and active concert controllers share process memory. Check [API and engine readiness](http://127.0.0.1:8091/api/health) before the demo.
+
+## Optional sign-in and live services
+
+Set variables in the server environment before startup. Keep credentials out of Git and frontend builds. Google sign-in opens a standard session. Only presenters can select paid providers.
+
+| Variable | Purpose |
+| --- | --- |
+| `PRESENTER_ID`, `PRESENTER_SECRET` | Presenter username (default `presenter`) and password. The Docker entry point requires a password. |
+| `APPROVER_SECRET` | Separate credential for restricted operator actions. |
+| `GOOGLE_CLIENT_ID` | Google web client ID. Register the exact browser origin in Google Cloud. |
+| `PHOENIX_CONCERT_LIMIT` | Maximum concurrent concerts. Defaults to 3. Set to 1 for a presenter-only concert on a small instance. |
+| `PHOENIX_LIVE` | Set to `1` to make configured providers available to presenters. Selecting them can use credits. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini receives synthetic observations and proposes a command. The model override is optional. |
+| `OLOSTEP_API_KEY`, `PHOENIX_PROOF_ORIGIN` | Olostep fetches short-lived synthetic proof pages from a public HTTPS origin with no trailing slash. |
+
+**What Olostep proves.** The external fetch checks the expected booking snapshot before and after repair and on a fresh journey. The Playwright probe checks the interactive checkout. A local snapshot alone does not establish external verification. When using a separate proof host, forward only `GET /proof/{token}` to the same worker and keep those URLs out of access logs. Keep Redis private.
+
+## Verify a build
+
+Run these checks from the repository root in a fresh terminal after building the frontend.
+
+```powershell
+.venv/Scripts/python.exe -m pytest phoenix_v6/tests phoenix_v5/tests tests -q
+.venv/Scripts/python.exe -m pytest tests/simulation/integration_check.py -q
+npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
 ```
 
-The production build runs on one local origin with a single simulation scheduler.
+For browser checks, use a dedicated local server with live providers off, the default concert limit and an isolated Redis instance. These checks create simulated bookings and inject faults.
 
 ```powershell
-$env:PUBLIC_ORIGIN = 'http://127.0.0.1:8011'
-$env:PHOENIX_LOCAL_PORT = '8011'
-.venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8011 --workers 1
+$env:PUBLIC_ORIGIN = 'http://127.0.0.1:8091'
+.venv/Scripts/python.exe -m phoenix_v5.browser_check
+.venv/Scripts/python.exe -m phoenix_v6.browser_check
 ```
-
-Open http://127.0.0.1:8011 and continue as a guest. The app uses synthetic fixtures and local SQLite storage. Live providers are disabled by default. Keep credentials out of source control.
-
-### Opt-in Gemini recovery and Olostep proof
-
-Set backend environment variables before launching one worker. Never use Vite variables for credentials.
-
-| Variable | Purpose |
-|---|---|
-| PHOENIX_LIVE | Set to 1 to allow presenter-only provider options. |
-| PRESENTER_SECRET | Required to sign into a presenter room. Use a distinct APPROVER_SECRET for restricted actions. |
-| GEMINI_API_KEY | Enables Gemini as an optional planner. |
-| GEMINI_MODEL | Optional model name. Defaults to gemini-3.5-flash-lite. |
-| OLOSTEP_API_KEY | Enables the proof client when a proof origin is configured. |
-| PHOENIX_PROOF_ORIGIN | HTTPS origin without a trailing slash serving this worker's /proof/ route. Distinct from PUBLIC_ORIGIN, which controls browser requests. |
-
-Sign in as a presenter and open Start simulation. Explicitly select Gemini, Olostep, or both. Guests can only run offline fixtures. A local-only installation can use Gemini without publishing anything. Olostep requires an externally reachable HTTPS origin. If setting up a separate proof host, route only GET /proof/<token> to the same worker and disable proxy access logs for that path. Do not publish the local console or any secrets. Proof tokens expire after 60 seconds or when the request ends, whichever comes first.
-
-Gemini receives synthetic facts and a narrow action list. The engine binds the target and evidence locally, then enforces authorization and any required operator approval. Rejected or unavailable live proposals escalate without silent fixture substitution. Olostep checks a synthetic status marker at diagnosis, after repair and for the last fresh journey. This proves that an external fetch returned the expected synthetic snapshot. It does not test a real merchant site. Missing required evidence blocks resolution. View call states and receipt IDs in Verification.
-
-Per-provider hourly limits are 12 attempts per room and 60 per database. Three failures in one minute pause that provider. A run permits at most eight model and four external attempts. Unknown outcomes remain charged. Run the network-mocked checks with `python -m pytest tests/simulation/test_live.py -q`.
-
-For development, use two fresh terminals with PUBLIC_ORIGIN unset. Run the API with ` .venv/Scripts/python.exe -m uvicorn backend.main:production_app --factory --host 127.0.0.1 --port 8000 --workers 1` and the UI with `npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort`. If both builds run concurrently, set distinct PHOENIX_SIM_DB and PHOENIX_SESSION_DB file paths for each backend.
-
-### Checks
-
-```powershell
-.venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/python.exe -m pytest tests/simulation/integration_check.py -q
-npm.cmd --prefix frontend test
-.venv/Scripts/python.exe -m pip install playwright
-$env:PYTHONPATH = $pwd.Path
-.venv/Scripts/python.exe tests/e2e/browser_smoke.py
-```
-
-The browser check requires Chrome and a built dashboard. It uses a temporary database and a free loopback port.

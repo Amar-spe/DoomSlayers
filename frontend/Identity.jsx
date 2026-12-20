@@ -109,7 +109,7 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
         <h1>
           Welcome to Phoenix<span>.</span>
         </h1>
-        <p>Your autonomous reliability workspace.</p>
+        <p>Monitor customer journeys and verify recovery.</p>
         <form onSubmit={submit}>
           <label htmlFor="presenterId">Presenter ID</label>
           <div className="field">
@@ -128,7 +128,7 @@ export function Login({ busy, feedback, status, submit, departing = false }) {
             />
             <button
               type="button"
-              aria-label={show ? 'Hide key' : 'Show key'}
+              aria-label={show ? 'Hide password' : 'Show password'}
               onClick={() => reveal(!show)}
             >
               {show ? <EyeOff /> : <Eye />}

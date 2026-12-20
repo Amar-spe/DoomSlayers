@@ -25,7 +25,8 @@ with sync_playwright() as playwright:
     receipt = json.loads(download.value.path().read_bytes())
     assert receipt["report"]["auditValid"] and receipt["payments"]["prevented"] == 1
     assert receipt["impact"]["restored"] == 4
-    page.locator("header a").click()
+    expect(page.get_by_role("link", name="Concert sandbox")).to_have_attribute("href", "/v6")
+    page.get_by_role("link", name="Console", exact=True).click()
     expect(page.locator("body")).to_contain_text("Phoenix", ignore_case=True)
     assert not errors, errors
     browser.close()

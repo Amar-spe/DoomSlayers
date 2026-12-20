@@ -15,7 +15,8 @@ async function init() {
   }
   if(user.providers?.gemini) el('planner').add(new Option('Gemini · paid','LLM'))
   if(user.providers?.olostep) el('proof').add(new Option('Require Olostep · paid','LIVE'))
-  el('providers').textContent='Gemini planner · '+(user.providers?.gemini?'selectable':'unavailable in this session')+'  /  Olostep · '+(user.providers?.olostep?'selectable':'unavailable in this session')
+  const enabled=[user.providers?.gemini && 'Gemini',user.providers?.olostep && 'Olostep'].filter(Boolean)
+  el('providers').textContent=enabled.length?'Optional paid services: '+enabled.join(' and '):'Local planning and verification only. No provider credits will be used.'
   await refresh()
 }
 let timer
@@ -146,7 +147,7 @@ el('compare').onclick=async ()=>{
       verdict.textContent=r.outcome.replaceAll('_',' ')
       verdict.className=r.verified?'good':'warn'
       card.append(name.toUpperCase(),verdict,'Detection tick '+(r.detectedTick??'—')+' · Recovery ticks '+(r.recoveryTicks??'—'),
-        document.createElement('br'),r.attempts+' repairs · '+r.unresolved+' unresolved · '+r.duplicates+' duplicates')
+        document.createElement('br'),r.attempts+(r.attempts===1?' repair':' repairs')+' · '+r.unresolved+' unresolved · '+r.duplicates+(r.duplicates===1?' duplicate':' duplicates'))
       return card
     }))
   }catch(e){if(id===run) el('scores').textContent=e.message}

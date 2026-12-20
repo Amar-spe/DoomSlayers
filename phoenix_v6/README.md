@@ -1,6 +1,6 @@
 # Concert sandbox
 
-Use the integration/v4 branch. Build the existing console once with Node 22.12+ and use Python 3.12, Chrome and a dedicated loopback Redis 7+ instance. Run from the repository root in PowerShell.
+Use the main branch. Build the existing console once with Node 22.12+ and use Python 3.12, Chrome and a dedicated loopback Redis 7+ instance. Run from the repository root in PowerShell.
 
 ~~~powershell
 py -3.12 -m venv .venv
@@ -30,7 +30,7 @@ $env:PHOENIX_TICKET_DB='.venv/v6-8062.sqlite'
 
 ## Demo
 
-1. Visit http://127.0.0.1:8062 and select Live concert sandbox. The original console and /v5 ticket lab remain available in the same app.
+1. Visit http://127.0.0.1:8062 and sign in. Select Live concert sandbox. The original console and /v5 ticket lab remain available in the same app.
 2. Start a concert. Chrome submits a simulated ₹5,000 checkout and reads the visible ticket. A healthy cycle waits five seconds before repeating. One monitor runs per concert, up to three concerts in this local process.
 3. Select Freeze cache. Open Book as a fan in another tab immediately and complete a sandbox checkout. The SQL ledger can show an issued ticket while the website still shows Processing. The duplicate button submits the same checkout identifier.
 4. Follow the investigation. Phoenix compares browser observations with payment confirmation, Redis consumer lag, pending jobs and heartbeat. A bounded action must match the measured evidence. An allowed repair must pass the same booking, three new browser journeys and a backlog check. Download the snapshot before closing.

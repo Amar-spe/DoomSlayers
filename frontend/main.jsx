@@ -139,6 +139,7 @@ function Console() {
   return <>
     {user && <div className={entering ? "console-arriving" : undefined} inert={entering}>
       <Dashboard {...{ user, services, state, status, feedback, busy, submit, buttons }}
+        refreshServices={() => setRefresh(n => n + 1)}
         choose={id=>{select(id);setRefresh(n=>n+1)}}/>
     </div>}
     {(!user || entering) && <div key="login" className={entering ? "leaving-login" : undefined}

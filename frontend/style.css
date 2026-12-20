@@ -782,6 +782,12 @@ pre {
 @keyframes enter-console{0%,35%{transform:translateY(5vh);opacity:.2}to{transform:none;opacity:1}}
 @media(max-width:789px){.login .glass{margin:clamp(90px,17vh,165px) 0 0;justify-self:center;width:min(90vw,415px);padding:24px}.login .glass h1{font-size:34px}.login .emblem{width:44px;height:44px;margin-bottom:4px}.login .emblem svg{width:33px}.login{min-height:max(720px,100dvh)}}
 @media(prefers-reduced-motion:reduce){.leaving-login{display:none}.login header .icon svg{animation:none}}
-.labLink{display:inline-block;color:#ee9166;font-weight:600;padding:10px 12px;text-decoration:underline;text-underline-offset:4px}
+.serviceFooter{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.serviceFooter button{padding:7px 10px;font-size:13px}
+.cards article h2,dialog p b{overflow-wrap:anywhere}
+dialog p b{color:var(--fg)}
+.labLink{display:inline-flex;align-items:center;justify-content:center;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;font-weight:600;font-size:14px;padding:10px 14px;text-decoration:none}
+.labLink:hover,.labLink:focus-visible{color:var(--accent);border-color:var(--accent);background:var(--wash)}
+@media(max-width:700px){.labLink{flex:1 1 160px}}
 .googleSignIn{display:grid;place-items:center;min-height:40px;text-align:center}.login .glass form{margin:16px 0 12px;gap:9px}.login .glass{max-height:calc(100dvh - 118px);overflow-y:auto;scrollbar-width:thin}.login .glass .note{margin:12px 0 0}.login .glass .emblem{display:none}
 @media(max-height:820px){.login .glass{padding:18px 28px;max-height:calc(100dvh - 100px)}.login .glass h1{font-size:32px;margin:3px 0 8px}.login .glass form>button,.login .glass .field{height:44px}.login .glass form{gap:7px;margin:12px 0}.login .glass .note{margin:7px 0 0}}

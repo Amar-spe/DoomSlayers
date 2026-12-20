@@ -175,3 +175,10 @@ async def register(req: Request, body: Registration):
     current = session(req)
     store(req).count(current.room, "register", 4)
     return await dispatch(req, current, "register", body.model_dump(by_alias=True, exclude_none=True))
+
+
+@router.post("/services/{service_id}/remove")
+async def remove_service(req: Request, service_id: Id):
+    current = session(req)
+    store(req).count(current.room, "remove_service", 5)
+    return await dispatch(req, current, "remove_service", service_id)

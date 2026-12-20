@@ -1,13 +1,21 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phoenix · Customer recovery lab</title>
+<title>Phoenix · Ticket recovery lab</title>
 <link rel="stylesheet" href="/v5/assets/style.css">
-<header><strong>◈ &nbsp; PHOENIX &nbsp; / &nbsp; 05</strong><a href="/">Open v4 console ↗</a></header>
+<header class="labHeader">
+  <strong><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M1 5Q7 12 19 15L23 25Q6 20 1 5M5 19L22 28 17 31Q10 29 5 19M47 5Q41 12 29 15L25 25Q42 20 47 5M43 19L26 28 31 31Q38 29 43 19M19 8L28 10 24 20ZM24 27L31 35 25 32 24 46 22 32 16 35Z" /></svg>Phoenix <span>V5</span></strong>
+  <nav aria-label="Phoenix navigation">
+    <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Console</a>
+    <a href="/v6">Concert sandbox<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+  </nav>
+</header>
 <main>
-<p class="tag">CUSTOMER RECOVERY LAB &nbsp; / &nbsp; SYNTHETIC DEMO</p>
+<p class="tag">TICKET RECOVERY LAB · SIMULATED PAYMENTS</p>
 <h1>Payment accepted.<br><em>Where’s my ticket?</em></h1>
 <p>Follow four concert bookings from payment to delivery. Each synthetic ticket costs ₹5,000.</p>
-<article><small>HOW TO RUN THE DEMO</small><p>Start with the blocked queue. Watch four paid bookings miss their deadline. Try a duplicate charge, then check whether the same customers receive their tickets. Compare the result with heartbeat monitoring below.</p><span id="providers"></span></article>
+<article class="guide"><small>HOW TO RUN THE DEMO</small>
+<p>Start with the blocked queue. Once the four bookings miss their deadline, try a duplicate charge. Check who receives a ticket, then compare Phoenix with heartbeat monitoring.</p>
+<span id="providers"></span></article>
 <form id="challenge">
 <select id="scenario" aria-label="Challenge">
 <option value="queueBlocked">Blocked ticket queue</option>
@@ -16,7 +24,7 @@
 <option value="missingEffect">Missing payment record</option>
 <option value="blind">Blind challenge</option></select>
 <select id="planner" aria-label="Planner"><option value="FIXTURE">Offline planner</option></select>
-<select id="proof" aria-label="Witness"><option value="OFF">Local evidence</option></select>
+<select id="proof" aria-label="Verification"><option value="OFF">Local evidence</option></select>
 <button>Start ticket incident →</button></form>
 <p id="notice" role="status"></p>
 <section id="run" hidden>
@@ -27,7 +35,7 @@
 <article class="guard"><div><small>PAYMENT SAFETY · ORIGINAL BOOKINGS</small>
 <b id="charges"></b><span id="blocked"></span></div>
 <button id="replay" type="button">Try duplicate charge</button><output id="retryResult"></output></article>
-<h2>Customer witness</h2>
+<h2>Booking evidence</h2>
 <p id="source">Local snapshots are not independent provider proof.</p>
 <div id="evidence" class="grid"></div>
 <article id="receipt" hidden>
@@ -35,7 +43,7 @@
 <p id="timeline"></p><a id="download" download>Download evidence · JSON ↓</a>
 <button id="print">Print receipt</button></article>
 <div id="trial" hidden><h2>Would a heartbeat alert catch this?</h2>
-<p>Two offline replays start with identical bookings and the same fault. Heartbeat monitoring checks worker liveness. Phoenix checks delivery. Both get 30 ticks and up to two repairs.</p>
+<p>Two offline replays start with identical bookings and the same fault. Heartbeat monitoring checks worker liveness. Phoenix checks delivery. Each replay allows 30 simulation steps and up to two repairs.</p>
 <button id="compare">Compare both approaches</button><div class="grid" id="scores"></div></div>
 </section>
 </main>

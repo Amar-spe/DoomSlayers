@@ -10,10 +10,10 @@ import {
   ChartNoAxesCombined,
   Shield,
   LogOut,
+  Trash2,
   Plus,
   Play,
   MonitorPlay,
-  Square,
   ArrowRight,
   Workflow,
   Layers,
@@ -152,19 +152,41 @@ export function Dashboard({
   busy,
   buttons,
   choose,
+  refreshServices,
 }) {
   const [page, go] = useState('Overview'),
     [modal, open] = useState(''),
     [menu, toggle] = useState(false),
     [demo, present] = useState(false)
   const [bench, load] = useState(null)
+  const [target, setTarget] = useState(null)
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState('')
+  const [notice, setNotice] = useState('')
   const dialog = useRef()
+  async function removeService() {
+    if (!target || removing) return
+    setRemoving(true)
+    setRemoveError('')
+    try {
+      await api('services/' + encodeURIComponent(target.serviceId) + '/remove', {})
+      setNotice(target.displayName + ' removed from this room.')
+      open('')
+      refreshServices()
+    } catch (error) {
+      setRemoveError(error.status === 409
+        ? 'This service has an active simulation. Wait for it to finish, then try again.'
+        : error.status === 404 ? 'This service is no longer available.' : error.message)
+    } finally {
+      setRemoving(false)
+    }
+  }
   const run = state?.runId
   useEffect(() => {
     if (!run) present(false)
   }, [run])
   const current =
-    services.find((s) => s.serviceId === state?.serviceId) || services[0]
+    services.find((s) => s.serviceId === state?.serviceId) || state?.runService || services[0]
   const verification = state?.verification
   const proofLabel = state?.externalMode === 'LIVE'
     ? ({
@@ -188,6 +210,7 @@ export function Dashboard({
     jump('Overview')
   }
   function jump(name) {
+    setNotice('')
     go(name)
     toggle(false)
     open('')
@@ -226,7 +249,7 @@ export function Dashboard({
       {runs.map((r) => (
         <option key={r.id} value={r.id}>
           {services.find((s) => s.serviceId === r.service)?.displayName ||
-            r.service}{' '}
+            r.displayName || r.service}{' '}
           · {r.id.slice(0, 6)}
         </option>
       ))}
@@ -299,7 +322,7 @@ export function Dashboard({
       state={state}
       select={select}
       registered={() => {
-        open('')
+        refreshServices()
         jump('Services')
       }}
     />
@@ -405,26 +428,10 @@ export function Dashboard({
           </button>
           {runPicker}
           <div className="actions">
-            <small className="planner">{state?.plannerMode === 'LLM' ? 'Gemini planner' : 'Fixture planner'}</small>
-            <button className="search" onClick={() => open('Navigate')}>
-              <Search /> Ctrl K
+            <button className="icon search" aria-label="Navigate" title="Navigate" onClick={() => open('Navigate')}>
+              <Search />
             </button>
             <Theme />
-            <button
-              aria-label="Presentation mode"
-              title="Presentation mode"
-              disabled={!run}
-              onClick={() => present(true)}
-            >
-              <MonitorPlay />
-            </button>
-            <button
-              className="danger"
-              onClick={() => jump('Security')}
-              title="Open emergency controls"
-            >
-              <Square /> Controls
-            </button>
           </div>
         </header>
         <div className="content">
@@ -484,7 +491,7 @@ export function Dashboard({
                       ' / ' +
                       (verification.original.length + 3)
                     : '—',
-                  'Original + 3 fresh journeys',
+                  'Original requests and 3 new checks',
                 ],
               ].map(([Icon, label, value, sub]) => (
                 <article key={label}>
@@ -506,7 +513,14 @@ export function Dashboard({
               </div>
               {run && (
                 <article className="result">
-                  <h2>{state.status}</h2>
+                  <div className="row">
+                    <h2>{state.status}</h2>
+                    {page === 'Live Investigation' && (
+                      <button onClick={() => present(true)}>
+                        <MonitorPlay /> Present run
+                      </button>
+                    )}
+                  </div>
                   {verification && <Verification state={state} />}
                   <button onClick={() => jump('Customer Journeys')}>
                     Inspect customer journey <ArrowRight />
@@ -515,6 +529,7 @@ export function Dashboard({
               )}
             </>
           )}
+          {page === 'Services' && notice && <p role="status">{notice}</p>}
           {page === 'Services' && (
             <div className="cards">
               {services.map((s) => {
@@ -524,10 +539,20 @@ export function Dashboard({
                     <Icon />
                     <h2>{s.displayName}</h2>
                     <p>{s.workflows[0].stageIds.join(' → ')}</p>
-                    <small>
-                      {runs.find((r) => r.service === s.serviceId)?.status ||
-                        'Unmeasured'}
-                    </small>
+                    <div className="serviceFooter">
+                      <small>{runs.find((r) => r.service === s.serviceId)?.status || 'Unmeasured'}</small>
+                      {s.removable && (
+                        <button className="danger" aria-label={'Remove ' + s.displayName}
+                          onClick={() => {
+                            setTarget(s)
+                            setRemoveError('')
+                            setNotice('')
+                            open('Remove service')
+                          }}>
+                          <Trash2 /> Remove
+                        </button>
+                      )}
+                    </div>
                   </article>
                 )
               })}
@@ -554,7 +579,7 @@ export function Dashboard({
                     key={r.id}
                     onClick={() => select(r.id)}
                   >
-                    {r.service} · {r.id.slice(0, 8)}
+                    {r.displayName || r.service} · {r.id.slice(0, 8)}
                     <b>{r.status}</b>
                     <ArrowRight />
                   </button>
@@ -590,14 +615,25 @@ export function Dashboard({
           )}
         </div>
       </main>
-      <dialog ref={dialog} onCancel={() => open('')}>
+      <dialog ref={dialog} aria-label={modal} onCancel={e => removing ? e.preventDefault() : open('')}>
         <div className="row">
           <h2>{modal}</h2>
-          <button aria-label="Close" onClick={() => open('')}>
+          <button aria-label="Close" disabled={removing} onClick={() => open('')}>
             <X />
           </button>
         </div>
-        {modal === 'Navigate'
+        {modal === 'Remove service' ? (
+          <>
+            <p>Remove <b>{target.displayName}</b> from this room? Past runs and reports will stay available. To start new runs, register the service again.</p>
+            {removeError && <p role="alert">{removeError}</p>}
+            <div className="actions">
+              <button disabled={removing} onClick={() => open('')}>Cancel</button>
+              <button className="danger" disabled={removing} onClick={removeService}>
+                <Trash2 /> {removing ? 'Removing…' : 'Remove service'}
+              </button>
+            </div>
+          </>
+        ) : modal === 'Navigate'
           ? nav.map(([name, Icon]) => (
               <button className="history" key={name} onClick={() => jump(name)}>
                 <Icon />
